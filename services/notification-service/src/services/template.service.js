@@ -31,13 +31,9 @@ function renderTemplate(templateName, variables) {
   }
 
   // Validate all placeholders have values
-  const missing = placeholders.filter(
-    (key) => !(key in variables) || variables[key] === undefined
-  );
+  const missing = placeholders.filter((key) => !(key in variables) || variables[key] === undefined);
   if (missing.length > 0) {
-    throw new Error(
-      `Template '${templateName}' is missing variables: ${missing.join(', ')}`
-    );
+    throw new Error(`Template '${templateName}' is missing variables: ${missing.join(', ')}`);
   }
 
   // Replace all placeholders

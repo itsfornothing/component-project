@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import api from '../services/api.js';
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const successMessage = location.state?.successMessage ?? '';
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -57,6 +59,11 @@ export default function LoginPage() {
   return (
     <div className="login-page">
       <h1>Sign in to CivicLink</h1>
+      {successMessage && (
+        <p role="status" className="success-message">
+          {successMessage}
+        </p>
+      )}
       <form onSubmit={handleSubmit} noValidate>
         <div>
           <label htmlFor="email">Email</label>
@@ -80,7 +87,11 @@ export default function LoginPage() {
             autoComplete="current-password"
           />
         </div>
-        {error && <p role="alert" className="error-message">{error}</p>}
+        {error && (
+          <p role="alert" className="error-message">
+            {error}
+          </p>
+        )}
         <button type="submit" disabled={loading}>
           {loading ? 'Signing in…' : 'Sign in'}
         </button>

@@ -18,14 +18,14 @@ async function findReportCache(client, reportId, forUpdate = false) {
 /**
  * Insert a report_cache row (ON CONFLICT DO NOTHING).
  * @param {import('pg').PoolClient|import('pg').Pool} client
- * @param {{ reportId: string, citizenId: string, category: string }} data
+ * @param {{ reportId: string, citizenId: string, category: string, status?: string }} data
  */
-async function upsertReportCache(client, { reportId, citizenId, category }) {
+async function upsertReportCache(client, { reportId, citizenId, category, status }) {
   await client.query(
     `INSERT INTO report_cache (report_id, citizen_id, category, status)
-     VALUES ($1, $2, $3, 'Submitted')
+     VALUES ($1, $2, $3, $4)
      ON CONFLICT (report_id) DO NOTHING`,
-    [reportId, citizenId, category]
+    [reportId, citizenId, category, status || 'Submitted']
   );
 }
 

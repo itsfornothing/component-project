@@ -23,11 +23,8 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (
-      error.response &&
-      error.response.status === 401 &&
-      !error.config.url.includes('/auth/login')
-    ) {
+    const url = error.config && error.config.url ? error.config.url : '';
+    if (error.response && error.response.status === 401 && !url.includes('/auth/login')) {
       localStorage.removeItem('token');
       if (unauthorizedHandler) {
         unauthorizedHandler();

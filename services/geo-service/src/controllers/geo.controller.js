@@ -156,7 +156,7 @@ function createGeoController(deps) {
       const { bbox: bboxParam, category, limit } = parsed.data;
 
       const params = [];
-      const conditions = ["geom IS NOT NULL", "status <> 'Rejected'"];
+      const conditions = ['geom IS NOT NULL', "status <> 'Rejected'"];
 
       if (bboxParam) {
         // Parse bbox: minLng,minLat,maxLng,maxLat

@@ -11,10 +11,9 @@
  */
 
 const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const supertest = require('supertest');
 const ExcelJS = require('exceljs');
-const { Readable } = require('stream');
 
 const { startPostgres } = require('@civic-link/service-kit/test-utils');
 const { runMigrations } = require('@civic-link/service-kit');
@@ -72,11 +71,21 @@ async function seedFact(pool, overrides = {}) {
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
      ON CONFLICT (report_id) DO NOTHING`,
     [
-      f.report_id, f.citizen_id, f.category, f.title, f.status,
-      f.department_id, f.department_name,
-      f.created_at, f.assigned_at, f.resolved_at,
-      f.latitude, f.longitude,
-      f.submitted_event_at, f.status_event_at, f.assignment_event_at,
+      f.report_id,
+      f.citizen_id,
+      f.category,
+      f.title,
+      f.status,
+      f.department_id,
+      f.department_name,
+      f.created_at,
+      f.assigned_at,
+      f.resolved_at,
+      f.latitude,
+      f.longitude,
+      f.submitted_event_at,
+      f.status_event_at,
+      f.assignment_event_at,
     ]
   );
   return f;
@@ -104,8 +113,18 @@ beforeAll(async () => {
   // Seed a known dataset:
   //   3 reports in deptId (Roads), 2 Submitted 1 Resolved
   //   1 report in otherDeptId
-  await seedFact(pg.pool, { status: 'Submitted', department_id: deptId, department_name: 'Roads Dept', category: 'Roads' });
-  await seedFact(pg.pool, { status: 'Submitted', department_id: deptId, department_name: 'Roads Dept', category: 'Water' });
+  await seedFact(pg.pool, {
+    status: 'Submitted',
+    department_id: deptId,
+    department_name: 'Roads Dept',
+    category: 'Roads',
+  });
+  await seedFact(pg.pool, {
+    status: 'Submitted',
+    department_id: deptId,
+    department_name: 'Roads Dept',
+    category: 'Water',
+  });
   await seedFact(pg.pool, {
     status: 'Resolved',
     department_id: deptId,
@@ -115,7 +134,12 @@ beforeAll(async () => {
     resolved_at: new Date().toISOString(),
     status_event_at: new Date().toISOString(),
   });
-  await seedFact(pg.pool, { status: 'Submitted', department_id: otherDeptId, department_name: 'Water Dept', category: 'Water' });
+  await seedFact(pg.pool, {
+    status: 'Submitted',
+    department_id: otherDeptId,
+    department_name: 'Water Dept',
+    category: 'Water',
+  });
 }, 120000);
 
 afterAll(async () => {
@@ -180,6 +204,25 @@ describe('GET /analytics/summary', () => {
     // Officer sees 3 reports in their dept
     const totalCount = res.body.byStatus.reduce((sum, s) => sum + s.count, 0);
     expect(totalCount).toBe(3);
+  });
+
+  it('200 officer with no departmentId claim sees zero rows', async () => {
+    const noDeptToken = keys.signToken({
+      sub: uuidv4(),
+      role: 'officer',
+      departmentId: null,
+    });
+
+    const res = await request
+      .get('/analytics/summary')
+      .set('Authorization', `Bearer ${noDeptToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res).toSatisfyApiSpec();
+    expect(res.body.byStatus).toEqual([]);
+    expect(res.body.byCategory).toEqual([]);
+    expect(res.body.byDepartment).toEqual([]);
+    expect(res.body.avgResolutionHours).toBeNull();
   });
 
   it('200 admin filtered by departmentId', async () => {
@@ -260,6 +303,23 @@ describe('GET /analytics/reports', () => {
     });
   });
 
+  it('200 officer with no departmentId claim sees zero reports', async () => {
+    const noDeptToken = keys.signToken({
+      sub: uuidv4(),
+      role: 'officer',
+      departmentId: null,
+    });
+
+    const res = await request
+      .get('/analytics/reports')
+      .set('Authorization', `Bearer ${noDeptToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res).toSatisfyApiSpec();
+    expect(res.body.rows).toEqual([]);
+    expect(res.body.total).toBe(0);
+  });
+
   it('200 filter by category=Roads', async () => {
     const res = await request
       .get('/analytics/reports?category=Roads')
@@ -314,9 +374,7 @@ describe('GET /analytics/export', () => {
   });
 
   it('400 when format is missing', async () => {
-    const res = await request
-      .get('/analytics/export')
-      .set('Authorization', `Bearer ${adminToken}`);
+    const res = await request.get('/analytics/export').set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('INVALID_FORMAT');
   });
@@ -399,9 +457,7 @@ describe('GET /analytics/export', () => {
 
     // Find our specific report by ID (cells are values, not keyed)
     // Column 1 is Report ID (reportId)
-    const found = dataRows.some((row) =>
-      row.some((cell) => cell === specificReportId)
-    );
+    const found = dataRows.some((row) => row.some((cell) => cell === specificReportId));
     expect(found).toBe(true);
   }, 30000);
 

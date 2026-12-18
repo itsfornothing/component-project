@@ -2,7 +2,7 @@
 
 const request = require('supertest');
 const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const fc = require('fast-check');
 const jestOpenAPI = require('jest-openapi').default;
 const { startPostgres } = require('@civic-link/service-kit/test-utils');
@@ -10,7 +10,11 @@ const { createAuth } = require('@civic-link/auth-middleware');
 const { makeTestKeys } = require('@civic-link/auth-middleware/test-utils');
 const { runMigrations } = require('@civic-link/service-kit');
 const { createApp } = require('../src/app');
-const { TRANSITIONS, isValidTransition } = require('../src/services/workflow.service');
+const {
+  TRANSITIONS,
+  isValidTransition,
+  changeStatus,
+} = require('../src/services/workflow.service');
 const { handleReportSubmitted } = require('../src/services/report-events.service');
 
 // Load OpenAPI spec for contract testing
@@ -74,9 +78,7 @@ describe('Workflow API', () => {
     adminUserId = uuidv4();
 
     // Get the seeded Roads department id
-    const { rows } = await pg.pool.query(
-      `SELECT id FROM departments WHERE name = 'Roads' LIMIT 1`
-    );
+    const { rows } = await pg.pool.query(`SELECT id FROM departments WHERE name = 'Roads' LIMIT 1`);
     deptId = rows[0].id;
 
     // Seed an active officer in the Roads department
@@ -118,7 +120,7 @@ describe('Workflow API', () => {
 
   // ─── Property 1: Transition validity ────────────────────────────────────────
 
-  describe('Property 1 — transition validity (fast-check)', () => {
+  describe('Feature: civic-link, Property 1: Status transition validity', () => {
     /**
      * Validates: Requirements 13.1
      * A transition from→to is accepted iff it appears in TRANSITIONS.
@@ -142,12 +144,13 @@ describe('Workflow API', () => {
 
   // ─── Property 2: History completeness ───────────────────────────────────────
 
-  describe('Property 2 — history completeness (fast-check)', () => {
+  describe('Feature: civic-link, Property 2: Status history completeness', () => {
     /**
      * Validates: Requirements 13.6
-     * After N valid transitions from 'Submitted', status_history has exactly N rows.
+     * After N valid transitions from 'Submitted', status_history has exactly N rows
+     * and the audit trail matches the applied sequence without gaps or duplicates.
      */
-    it('status_history has exactly N rows after N valid transitions', async () => {
+    it('status_history has exactly N rows after N valid transitions through changeStatus', async () => {
       // We'll generate sequences of valid transitions from Submitted
       // The longest possible chain: Submitted→Assigned→InProgress→Resolved (3 steps)
       // or Submitted→Assigned→Rejected (2 steps)
@@ -160,56 +163,54 @@ describe('Workflow API', () => {
       ];
 
       await fc.assert(
-        fc.asyncProperty(
-          fc.constantFrom(...chains),
-          async (chain) => {
-            const reportId = uuidv4();
-            const citizenId = uuidv4();
+        fc.asyncProperty(fc.constantFrom(...chains), async (chain) => {
+          const reportId = uuidv4();
+          const citizenId = uuidv4();
 
-            // Seed the report cache
-            await pg.pool.query(
-              `INSERT INTO report_cache (report_id, citizen_id, category, status)
+          // Seed the report cache (normally populated from report.submitted)
+          await pg.pool.query(
+            `INSERT INTO report_cache (report_id, citizen_id, category, status)
                VALUES ($1, $2, 'Roads', 'Submitted')
                ON CONFLICT (report_id) DO NOTHING`,
-              [reportId, citizenId]
-            );
+            [reportId, citizenId]
+          );
 
-            // Apply N transitions via the service (using a mock token)
+          try {
+            // Apply N transitions through the real status service
             for (const toStatus of chain) {
-              // Find the current status
-              const { rows } = await pg.pool.query(
-                `SELECT status FROM report_cache WHERE report_id = $1`,
-                [reportId]
-              );
-              const fromStatus = rows[0].status;
-
-              // Insert status_history directly (simulating the service)
-              await pg.pool.query(
-                `INSERT INTO status_history (report_id, from_status, to_status, changed_by, note)
-                 VALUES ($1, $2, $3, $4, $5)`,
-                [
-                  reportId,
-                  fromStatus,
-                  toStatus,
-                  adminUserId,
-                  toStatus === 'Resolved' || toStatus === 'Rejected' ? 'note' : null,
-                ]
-              );
-              await pg.pool.query(
-                `UPDATE report_cache SET status = $1 WHERE report_id = $2`,
-                [toStatus, reportId]
-              );
+              const body = { toStatus };
+              if (toStatus === 'Resolved' || toStatus === 'Rejected') {
+                body.note = 'Transition note';
+              }
+              await changeStatus({
+                pool: pg.pool,
+                reportId,
+                body,
+                user: { sub: adminUserId, role: 'admin' },
+              });
             }
 
             const { rows: historyRows } = await pg.pool.query(
-              `SELECT COUNT(*) FROM status_history WHERE report_id = $1`,
+              `SELECT from_status, to_status FROM status_history
+               WHERE report_id = $1 ORDER BY changed_at ASC`,
               [reportId]
             );
 
-            expect(parseInt(historyRows[0].count, 10)).toBe(chain.length);
+            expect(historyRows).toHaveLength(chain.length);
+            expect(historyRows.map((r) => r.to_status)).toEqual(chain);
+
+            // Every transition must start from the previous status
+            const expectedFrom = ['Submitted', ...chain.slice(0, -1)];
+            expect(historyRows.map((r) => r.from_status)).toEqual(expectedFrom);
+          } finally {
+            await pg.pool.query('DELETE FROM status_history WHERE report_id = $1', [reportId]);
+            await pg.pool.query('DELETE FROM report_cache WHERE report_id = $1', [reportId]);
+            await pg.pool.query(`DELETE FROM outbox WHERE payload->'data'->>'reportId' = $1`, [
+              reportId,
+            ]);
           }
-        ),
-        { numRuns: 20 }
+        }),
+        { numRuns: 100 }
       );
     });
   });
@@ -340,6 +341,128 @@ describe('Workflow API', () => {
       expect(response.body.error.code).toBe('CANNOT_ASSIGN');
     });
 
+    it('409 — when issue-service reports Rejected and no cache row exists yet', async () => {
+      const reportId = uuidv4();
+      const citizenId = uuidv4();
+
+      // No pre-seeded report_cache row: the cache must be seeded with the
+      // authoritative status from the issue-service response.
+      const auth = createAuth({ getKey: testKeys.getKey });
+      const issueHttpClient = makeMockIssueClient({
+        data: { reportId, citizenId, category: 'Roads', status: 'Rejected' },
+      });
+      const localApp = createApp({ pool: pg.pool, auth, config: {}, issueHttpClient });
+
+      const response = await request(localApp)
+        .post(`/workflow/reports/${reportId}/assign`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ departmentId: deptId })
+        .expect(409);
+
+      expect(response.body.error.code).toBe('CANNOT_ASSIGN');
+      const { rows } = await pg.pool.query(
+        'SELECT status FROM report_cache WHERE report_id = $1',
+        [reportId]
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0].status).toBe('Rejected');
+    });
+
+    it('201 — accepts explicit null officerId (OpenAPI nullable)', async () => {
+      const reportId = uuidv4();
+      const citizenId = uuidv4();
+
+      const auth = createAuth({ getKey: testKeys.getKey });
+      const issueHttpClient = makeMockIssueClient({
+        data: { reportId, citizenId, category: 'Roads', status: 'Submitted' },
+      });
+      const localApp = createApp({ pool: pg.pool, auth, config: {}, issueHttpClient });
+
+      const response = await request(localApp)
+        .post(`/workflow/reports/${reportId}/assign`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ departmentId: deptId, officerId: null })
+        .expect(201);
+
+      expect(response.body.officer_id).toBeNull();
+      expect(response).toSatisfyApiSpec();
+    });
+
+    it('201 — reassigning an InProgress report publishes both events with viaAssignment: true', async () => {
+      const reportId = uuidv4();
+      const citizenId = uuidv4();
+
+      // Existing current assignment that should be expired on reassignment
+      await pg.pool.query(
+        `INSERT INTO assignments (report_id, department_id, officer_id, assigned_by, is_current)
+         VALUES ($1, $2, $3, $4, TRUE)`,
+        [reportId, deptId, officerUserId, adminUserId]
+      );
+
+      const auth = createAuth({ getKey: testKeys.getKey });
+      const issueHttpClient = makeMockIssueClient({
+        data: { reportId, citizenId, category: 'Roads', status: 'InProgress' },
+      });
+      const localApp = createApp({ pool: pg.pool, auth, config: {}, issueHttpClient });
+
+      await request(localApp)
+        .post(`/workflow/reports/${reportId}/assign`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ departmentId: deptId })
+        .expect(201);
+
+      const { rows } = await pg.pool.query(
+        `SELECT routing_key, payload FROM outbox
+         WHERE payload->'data'->>'reportId' = $1 ORDER BY id ASC`,
+        [reportId]
+      );
+      const outboxEntries = rows.map((r) => ({
+        routingKey: r.routing_key,
+        envelope: typeof r.payload === 'string' ? JSON.parse(r.payload) : r.payload,
+      }));
+      const assigned = outboxEntries.find((e) => e.routingKey === 'report.assigned');
+      const statusChanged = outboxEntries.find((e) => e.routingKey === 'report.status_changed');
+
+      expect(assigned).toBeDefined();
+      expect(statusChanged).toBeDefined();
+      expect(assigned.envelope.data.citizenId).toBe(citizenId);
+      expect(statusChanged.envelope.data.citizenId).toBe(citizenId);
+      expect(statusChanged.envelope.data.fromStatus).toBe('InProgress');
+      expect(statusChanged.envelope.data.toStatus).toBe('Assigned');
+      expect(statusChanged.envelope.data.viaAssignment).toBe(true);
+
+      const { rows: historyRows } = await pg.pool.query(
+        `SELECT from_status, to_status FROM status_history WHERE report_id = $1`,
+        [reportId]
+      );
+      expect(historyRows).toHaveLength(1);
+      expect(historyRows[0]).toEqual({ from_status: 'InProgress', to_status: 'Assigned' });
+
+      const { rows: cacheRows } = await pg.pool.query(
+        'SELECT status, department_id FROM report_cache WHERE report_id = $1',
+        [reportId]
+      );
+      expect(cacheRows[0].status).toBe('Assigned');
+      expect(cacheRows[0].department_id).toBe(deptId);
+
+      const { rows: assignments } = await pg.pool.query(
+        `SELECT is_current FROM assignments WHERE report_id = $1 ORDER BY assigned_at ASC`,
+        [reportId]
+      );
+      expect(assignments.filter((a) => a.is_current)).toHaveLength(1);
+      expect(assignments.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('404 — malformed report id returns 404 instead of a database error', async () => {
+      const response = await request(app)
+        .post('/workflow/reports/not-a-uuid/assign')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ departmentId: deptId })
+        .expect(404);
+
+      expect(response.body.error.code).toBe('NOT_FOUND');
+    });
+
     it('422 — when officerId is not found in officers table', async () => {
       const reportId = uuidv4();
       const citizenId = uuidv4();
@@ -411,12 +534,40 @@ describe('Workflow API', () => {
       const response = await request(app)
         .post(`/workflow/reports/${reportId}/status`)
         .set('Authorization', `Bearer ${officerToken}`)
-        .send({ toStatus: 'InProgress' })
+        .send({ toStatus: 'InProgress', note: null })
         .expect(200);
 
       expect(response.body.from_status).toBe('Assigned');
       expect(response.body.to_status).toBe('InProgress');
       expect(response).toSatisfyApiSpec();
+    });
+
+    it('404 — malformed report id on status returns 404 instead of a database error', async () => {
+      const response = await request(app)
+        .post('/workflow/reports/not-a-uuid/status')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ toStatus: 'Assigned' })
+        .expect(404);
+
+      expect(response.body.error.code).toBe('NOT_FOUND');
+    });
+
+    it('422 — rejects an unknown toStatus enum value', async () => {
+      const reportId = uuidv4();
+      await pg.pool.query(
+        `INSERT INTO report_cache (report_id, citizen_id, category, status)
+         VALUES ($1, $2, 'Roads', 'Submitted')
+         ON CONFLICT (report_id) DO NOTHING`,
+        [reportId, uuidv4()]
+      );
+
+      const response = await request(app)
+        .post(`/workflow/reports/${reportId}/status`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ toStatus: 'BogusStatus' })
+        .expect(422);
+
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
     });
 
     it('409 — invalid transition (Submitted→InProgress)', async () => {
@@ -579,6 +730,9 @@ describe('Workflow API', () => {
       const envelope = typeof payload === 'string' ? JSON.parse(payload) : payload;
       expect(envelope.data.viaAssignment).toBe(false);
       expect(envelope.data.reportId).toBe(reportId);
+      expect(envelope.data.citizenId).toBe(citizenId);
+      expect(envelope.data.fromStatus).toBe('InProgress');
+      expect(envelope.data.toStatus).toBe('Assigned');
     });
   });
 
@@ -615,7 +769,7 @@ describe('Workflow API', () => {
       expect(response).toSatisfyApiSpec();
     });
 
-    it('404 — when citizen tries to access another citizen\'s report', async () => {
+    it("404 — when citizen tries to access another citizen's report", async () => {
       const reportId = uuidv4();
       const otherCitizenId = uuidv4(); // different citizen owns this report
 
@@ -642,6 +796,15 @@ describe('Workflow API', () => {
         .expect(404);
 
       expect(response).toSatisfyApiSpec();
+    });
+
+    it('404 — malformed report id on history returns 404 instead of a database error', async () => {
+      const response = await request(app)
+        .get('/workflow/reports/not-a-uuid/history')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(404);
+
+      expect(response.body.error.code).toBe('NOT_FOUND');
     });
 
     it('200 — citizen can access their own report history', async () => {

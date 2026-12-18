@@ -14,7 +14,7 @@
  */
 
 const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const fc = require('fast-check');
 const supertest = require('supertest');
 
@@ -29,9 +29,7 @@ const {
   handleReportStatusChanged,
   retryPendingEmails,
 } = require('../src/services/notification.service');
-const {
-  handleUserRegistered,
-} = require('../src/services/userContact.service');
+const { handleUserRegistered } = require('../src/services/userContact.service');
 const { createApp } = require('../src/app');
 
 // ---------------------------------------------------------------------------
@@ -109,10 +107,7 @@ describe('notification-service – report consumers, delivery, and API', () => {
     await pool.query('DELETE FROM user_contacts WHERE user_id = $1', [userId]);
     await pool.query('DELETE FROM notifications WHERE recipient_user_id = $1', [userId]);
     if (eventIds.length) {
-      await pool.query(
-        'DELETE FROM processed_events WHERE event_id = ANY($1::text[])',
-        [eventIds]
-      );
+      await pool.query('DELETE FROM processed_events WHERE event_id = ANY($1::text[])', [eventIds]);
     }
   }
 
@@ -121,7 +116,7 @@ describe('notification-service – report consumers, delivery, and API', () => {
   // Validates: Requirements 16.1–16.4, 16.5
   // =========================================================================
 
-  describe('Property 7: Notification per event (fast-check, ≥100 runs)', () => {
+  describe('Feature: civic-link, Property 7: Notification creation per event (fast-check, ≥100 runs)', () => {
     /**
      * Validates: Requirements 16.1, 16.2, 16.3, 16.4, 16.5
      */
@@ -145,7 +140,11 @@ describe('notification-service – report consumers, delivery, and API', () => {
               createdAt: new Date().toISOString(),
             });
 
-            await handleReportSubmitted({ pool: pg.pool, envelope, transporter: successTransporter });
+            await handleReportSubmitted({
+              pool: pg.pool,
+              envelope,
+              transporter: successTransporter,
+            });
 
             const { rows } = await pg.pool.query(
               `SELECT id FROM notifications WHERE recipient_user_id = $1 AND type = 'report.submitted'`,
@@ -180,7 +179,11 @@ describe('notification-service – report consumers, delivery, and API', () => {
               assignedBy: uuidv4(),
             });
 
-            await handleReportAssigned({ pool: pg.pool, envelope, transporter: successTransporter });
+            await handleReportAssigned({
+              pool: pg.pool,
+              envelope,
+              transporter: successTransporter,
+            });
 
             const { rows: citizenRows } = await pg.pool.query(
               `SELECT id FROM notifications WHERE recipient_user_id = $1 AND type = 'report.assigned'`,
@@ -237,7 +240,11 @@ describe('notification-service – report consumers, delivery, and API', () => {
               assignedBy: uuidv4(),
             });
 
-            await handleReportAssigned({ pool: pg.pool, envelope, transporter: successTransporter });
+            await handleReportAssigned({
+              pool: pg.pool,
+              envelope,
+              transporter: successTransporter,
+            });
 
             const { rows: citizenRows } = await pg.pool.query(
               `SELECT id FROM notifications WHERE recipient_user_id = $1 AND type = 'report.assigned'`,
@@ -260,7 +267,7 @@ describe('notification-service – report consumers, delivery, and API', () => {
             }
           }
         ),
-        { numRuns: 50 }
+        { numRuns: 100 }
       );
     }, 300_000);
 
@@ -274,15 +281,9 @@ describe('notification-service – report consumers, delivery, and API', () => {
             toStatus: fc.constantFrom('Assigned', 'InProgress', 'Resolved', 'Rejected'),
           }),
           async ({ citizenId, reportId, fromStatus, toStatus }) => {
-            // Seed the report_citizen_map so the handler knows the citizen
-            await pg.pool.query(
-              `INSERT INTO report_citizen_map (report_id, citizen_id)
-               VALUES ($1, $2) ON CONFLICT (report_id) DO NOTHING`,
-              [reportId, citizenId]
-            );
-
             const envelope = makeEnvelope('report.status_changed', {
               reportId,
+              citizenId,
               fromStatus,
               toStatus,
               changedBy: uuidv4(),
@@ -304,7 +305,6 @@ describe('notification-service – report consumers, delivery, and API', () => {
 
             // cleanup
             await cleanUser(pg.pool, citizenId, [envelope.eventId]);
-            await pg.pool.query('DELETE FROM report_citizen_map WHERE report_id = $1', [reportId]);
           }
         ),
         { numRuns: 100 }
@@ -354,7 +354,7 @@ describe('notification-service – report consumers, delivery, and API', () => {
   // Validates: Requirements 16.7
   // =========================================================================
 
-  describe('Property 4: Event idempotency (fast-check)', () => {
+  describe('Feature: civic-link, Property 4: Event idempotency (fast-check, ≥100 runs)', () => {
     /**
      * Validates: Requirements 16.7
      */
@@ -402,7 +402,7 @@ describe('notification-service – report consumers, delivery, and API', () => {
             await cleanUser(pg.pool, citizenId, [envelope.eventId]);
           }
         ),
-        { numRuns: 50 }
+        { numRuns: 100 }
       );
     }, 300_000);
 
@@ -450,9 +450,134 @@ describe('notification-service – report consumers, delivery, and API', () => {
             await cleanUser(pg.pool, officerId, []);
           }
         ),
-        { numRuns: 50 }
+        { numRuns: 100 }
       );
     }, 300_000);
+  });
+
+  // =========================================================================
+  // status_changed citizenId resolution
+  // =========================================================================
+
+  describe('report.status_changed citizenId resolution', () => {
+    it('uses citizenId from the payload without needing report_citizen_map', async () => {
+      const citizenId = uuidv4();
+      const reportId = uuidv4();
+
+      const { rows: existingMap } = await pg.pool.query(
+        'SELECT 1 FROM report_citizen_map WHERE report_id = $1',
+        [reportId]
+      );
+      expect(existingMap).toHaveLength(0);
+
+      const envelope = makeEnvelope('report.status_changed', {
+        reportId,
+        citizenId,
+        fromStatus: 'Assigned',
+        toStatus: 'InProgress',
+        changedBy: uuidv4(),
+        note: null,
+        viaAssignment: false,
+      });
+
+      const outcome = await handleReportStatusChanged({
+        pool: pg.pool,
+        envelope,
+        transporter: successTransporter,
+      });
+      expect(outcome.result).toBe('processed');
+
+      const { rows } = await pg.pool.query(
+        `SELECT id FROM notifications WHERE recipient_user_id = $1 AND event_id = $2`,
+        [citizenId, envelope.eventId]
+      );
+      expect(rows).toHaveLength(1);
+      await cleanUser(pg.pool, citizenId, [envelope.eventId]);
+    });
+
+    it('falls back to legacy report_citizen_map when payload has no citizenId', async () => {
+      const citizenId = uuidv4();
+      const reportId = uuidv4();
+
+      await pg.pool.query(
+        `INSERT INTO report_citizen_map (report_id, citizen_id) VALUES ($1, $2)`,
+        [reportId, citizenId]
+      );
+
+      const envelope = makeEnvelope('report.status_changed', {
+        reportId,
+        fromStatus: 'Assigned',
+        toStatus: 'InProgress',
+        changedBy: uuidv4(),
+        note: null,
+        viaAssignment: false,
+      });
+
+      const outcome = await handleReportStatusChanged({
+        pool: pg.pool,
+        envelope,
+        transporter: successTransporter,
+      });
+      expect(outcome.result).toBe('processed');
+
+      const { rows } = await pg.pool.query(
+        `SELECT id FROM notifications WHERE recipient_user_id = $1 AND event_id = $2`,
+        [citizenId, envelope.eventId]
+      );
+      expect(rows).toHaveLength(1);
+
+      await cleanUser(pg.pool, citizenId, [envelope.eventId]);
+      await pg.pool.query('DELETE FROM report_citizen_map WHERE report_id = $1', [reportId]);
+    });
+
+    it('throws and rolls back processed_events when neither payload nor map has citizenId', async () => {
+      const citizenId = uuidv4();
+      const reportId = uuidv4();
+
+      const envelope = makeEnvelope('report.status_changed', {
+        reportId,
+        fromStatus: 'Assigned',
+        toStatus: 'InProgress',
+        changedBy: uuidv4(),
+        note: null,
+        viaAssignment: false,
+      });
+
+      await expect(
+        handleReportStatusChanged({
+          pool: pg.pool,
+          envelope,
+          transporter: successTransporter,
+        })
+      ).rejects.toThrow(/citizenId unavailable/);
+
+      const { rows: processed } = await pg.pool.query(
+        'SELECT event_id FROM processed_events WHERE event_id = $1',
+        [envelope.eventId]
+      );
+      expect(processed).toHaveLength(0);
+
+      // Once the mapping is available, redelivery of the same event succeeds.
+      await pg.pool.query(
+        `INSERT INTO report_citizen_map (report_id, citizen_id) VALUES ($1, $2)`,
+        [reportId, citizenId]
+      );
+      const retried = await handleReportStatusChanged({
+        pool: pg.pool,
+        envelope,
+        transporter: successTransporter,
+      });
+      expect(retried.result).toBe('processed');
+
+      const { rows: notifications } = await pg.pool.query(
+        `SELECT id FROM notifications WHERE recipient_user_id = $1 AND event_id = $2`,
+        [citizenId, envelope.eventId]
+      );
+      expect(notifications).toHaveLength(1);
+
+      await cleanUser(pg.pool, citizenId, [envelope.eventId]);
+      await pg.pool.query('DELETE FROM report_citizen_map WHERE report_id = $1', [reportId]);
+    });
   });
 
   // =========================================================================
@@ -628,6 +753,48 @@ describe('notification-service – report consumers, delivery, and API', () => {
       // cleanup
       await cleanUser(pg.pool, citizenId, [envelope.eventId]);
     });
+
+    it('retry job performs exactly one send attempt per row and increments email_attempts by 1', async () => {
+      const citizenId = uuidv4();
+      const email = `single-attempt-${citizenId}@example.com`;
+      await seedContact(pg.pool, {
+        userId: citizenId,
+        email,
+        fullName: 'Retry Row User',
+        role: 'citizen',
+        departmentId: null,
+        isActive: true,
+      });
+
+      const { rows: inserted } = await pg.pool.query(
+        `INSERT INTO notifications
+           (recipient_user_id, type, title, body, email_status, email_attempts, created_at)
+         VALUES ($1, 'test', 'Retry Row', 'Body', 'failed', 0, NOW() - INTERVAL '60 seconds')
+         RETURNING id`,
+        [citizenId]
+      );
+      const notificationId = inserted[0].id;
+
+      let attemptsForRow = 0;
+      const trackingFailTransporter = {
+        sendMail: async (mailOptions) => {
+          if (mailOptions.to === email) attemptsForRow += 1;
+          throw new Error('SMTP unavailable');
+        },
+      };
+
+      await retryPendingEmails(pg.pool, trackingFailTransporter, 100);
+
+      expect(attemptsForRow).toBe(1);
+      const { rows: afterRows } = await pg.pool.query(
+        'SELECT email_status, email_attempts FROM notifications WHERE id = $1',
+        [notificationId]
+      );
+      expect(afterRows[0].email_status).toBe('failed');
+      expect(afterRows[0].email_attempts).toBe(1);
+
+      await cleanUser(pg.pool, citizenId, []);
+    });
   });
 
   // =========================================================================
@@ -728,6 +895,36 @@ describe('notification-service – report consumers, delivery, and API', () => {
         expect(res.body).toHaveProperty('notifications');
         expect(Array.isArray(res.body.notifications)).toBe(true);
       });
+
+      it('returns 422 for non-positive page', async () => {
+        const token = tokenFor(uuidv4());
+        const res = await supertest(app)
+          .get('/notifications?page=0')
+          .set('Authorization', `Bearer ${token}`);
+
+        expect(res.status).toBe(422);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      });
+
+      it('returns 422 for non-numeric limit', async () => {
+        const token = tokenFor(uuidv4());
+        const res = await supertest(app)
+          .get('/notifications?limit=abc')
+          .set('Authorization', `Bearer ${token}`);
+
+        expect(res.status).toBe(422);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      });
+
+      it('returns 422 when limit exceeds 100', async () => {
+        const token = tokenFor(uuidv4());
+        const res = await supertest(app)
+          .get('/notifications?limit=101')
+          .set('Authorization', `Bearer ${token}`);
+
+        expect(res.status).toBe(422);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      });
     });
 
     // ── GET /notifications/unread-count ──────────────────────────────────
@@ -800,6 +997,16 @@ describe('notification-service – report consumers, delivery, and API', () => {
           .set('Authorization', `Bearer ${attackerToken}`);
 
         expect(res.status).toBe(404);
+      });
+
+      it('returns 422 for a malformed notification id instead of a database error', async () => {
+        const token = tokenFor(uuidv4());
+        const res = await supertest(app)
+          .patch('/notifications/not-a-uuid/read')
+          .set('Authorization', `Bearer ${token}`);
+
+        expect(res.status).toBe(422);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
       });
     });
   });

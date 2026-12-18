@@ -36,10 +36,7 @@ async function _deliverOne(pool, notificationId, recipientUserId, mailOpts, tran
       return;
     }
 
-    const { success, attempts } = await sendEmail(
-      { ...mailOpts, to: contact.email },
-      transporter
-    );
+    const { success, attempts } = await sendEmail({ ...mailOpts, to: contact.email }, transporter);
 
     const emailStatus = success ? 'sent' : 'failed';
     await notificationsRepo.updateEmailStatus(pool, notificationId, emailStatus, attempts);
@@ -166,7 +163,8 @@ async function handleReportAssigned({ pool, envelope, transporter }) {
       reportId,
       eventId: envelope.eventId,
     });
-    if (citizenRow) inserted.push({ id: citizenRow.id, recipientUserId: citizenId, role: 'citizen' });
+    if (citizenRow)
+      inserted.push({ id: citizenRow.id, recipientUserId: citizenId, role: 'citizen' });
 
     if (officerId) {
       // Single officer notification
@@ -180,7 +178,13 @@ async function handleReportAssigned({ pool, envelope, transporter }) {
         // Distinct eventId per recipient so the unique index allows both rows
         eventId: `${envelope.eventId}:officer:${officerId}`,
       });
-      if (officerRow) inserted.push({ id: officerRow.id, recipientUserId: officerId, role: 'officer', isSpecific: true });
+      if (officerRow)
+        inserted.push({
+          id: officerRow.id,
+          recipientUserId: officerId,
+          role: 'officer',
+          isSpecific: true,
+        });
     } else {
       // Fan-out to all active officers in the department
       const officers = await userContactsRepo.findActiveOfficersByDepartment(client, departmentId);
@@ -195,7 +199,12 @@ async function handleReportAssigned({ pool, envelope, transporter }) {
           eventId: `${envelope.eventId}:officer:${officer.user_id}`,
         });
         if (officerRow)
-          inserted.push({ id: officerRow.id, recipientUserId: officer.user_id, role: 'officer', isSpecific: false });
+          inserted.push({
+            id: officerRow.id,
+            recipientUserId: officer.user_id,
+            role: 'officer',
+            isSpecific: false,
+          });
       }
     }
   });
@@ -275,7 +284,14 @@ async function handleReportAssigned({ pool, envelope, transporter }) {
  * @returns {Promise<{ result: 'processed'|'duplicate', skipped?: boolean }>}
  */
 async function handleReportStatusChanged({ pool, envelope, transporter }) {
-  const { reportId, fromStatus, toStatus, note, viaAssignment } = envelope.data;
+  const {
+    reportId,
+    citizenId: payloadCitizenId,
+    fromStatus,
+    toStatus,
+    note,
+    viaAssignment,
+  } = envelope.data;
 
   // viaAssignment = true → suppress citizen notification (payload-based, not order-dependent)
   if (viaAssignment) {
@@ -284,26 +300,25 @@ async function handleReportStatusChanged({ pool, envelope, transporter }) {
     return { result, skipped: true };
   }
 
-  // Look up citizenId from the report_citizen_map
-  const { rows: mapRows } = await pool.query(
-    'SELECT citizen_id FROM report_citizen_map WHERE report_id = $1',
-    [reportId]
-  );
-
-  if (mapRows.length === 0) {
-    // report.submitted hasn't been consumed yet — skip for now
-    // (the event was not nacked, so this is a known gap; a retry mechanism
-    //  could re-enqueue, but per the design email failures never nack)
-    log.warn({ reportId, eventId: envelope.eventId }, 'report.status_changed: citizenId unknown, skipping');
-    const result = await processOnce(pool, envelope, async () => {});
-    return { result, skipped: true };
-  }
-
-  const citizenId = mapRows[0].citizen_id;
-
+  // New events carry citizenId in the payload. Fall back to the legacy
+  // report_citizen_map for events produced before the schema change.
+  let citizenId = payloadCitizenId || null;
   let insertedId = null;
 
   const result = await processOnce(pool, envelope, async (client) => {
+    if (!citizenId) {
+      const { rows: mapRows } = await client.query(
+        'SELECT citizen_id FROM report_citizen_map WHERE report_id = $1',
+        [reportId]
+      );
+      if (mapRows.length === 0) {
+        // Throwing rolls back processOnce, so the event is retried by the
+        // consumer instead of being marked processed and silently dropped.
+        throw new Error(`report.status_changed: citizenId unavailable for report ${reportId}`);
+      }
+      citizenId = mapRows[0].citizen_id;
+    }
+
     const title = 'Report Status Updated';
     const body = `The status of your report (ID: ${reportId}) has changed from ${fromStatus} to ${toStatus}.${note ? ` Note: ${note}` : ''}`;
 
@@ -345,7 +360,10 @@ async function handleReportStatusChanged({ pool, envelope, transporter }) {
           transporter
         );
       } catch (err) {
-        log.error({ err, eventId: envelope.eventId }, 'Failed to deliver report.status_changed email');
+        log.error(
+          { err, eventId: envelope.eventId },
+          'Failed to deliver report.status_changed email'
+        );
       }
     });
   }
@@ -385,18 +403,20 @@ async function retryPendingEmails(pool, transporter, limit = 10) {
       const contact = await userContactsRepo.findById(pool, row.recipient_user_id);
       if (!contact) continue; // still no contact — stay pending
 
-      const { success, attempts: totalAttempts } = await sendEmail(
+      // Retry job performs exactly one attempt per row per run.
+      const { success } = await sendEmail(
         {
           from: process.env.MAIL_FROM || 'no-reply@civiclink.local',
           to: contact.email,
           subject: `Notification: ${row.title}`,
           text: row.body,
         },
-        transporter
+        transporter,
+        1
       );
 
       const emailStatus = success ? 'sent' : 'failed';
-      const newAttempts = row.email_attempts + totalAttempts;
+      const newAttempts = row.email_attempts + 1;
       await notificationsRepo.updateEmailStatus(pool, row.id, emailStatus, newAttempts);
     } catch (err) {
       log.error({ err, notificationId: row.id }, 'Error during retry delivery');

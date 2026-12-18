@@ -30,10 +30,15 @@ module.exports = {
           jsx: true,
         },
       },
+      plugins: ['react'],
       rules: {
         'n/no-unsupported-features/es-syntax': 'off',
         'n/no-missing-import': 'off',
         'n/no-unpublished-import': 'off',
+        // Mark identifiers used in JSX as used so core no-unused-vars works.
+        'react/jsx-uses-react': 'error',
+        'react/jsx-uses-vars': 'error',
+        'react/react-in-jsx-scope': 'off',
       },
     },
     {

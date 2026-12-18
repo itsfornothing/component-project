@@ -29,7 +29,9 @@ function createApp(deps) {
   // Default issueHttpClient using config (if not overridden by tests)
   if (!deps.issueHttpClient) {
     const issueServiceUrl =
-      (deps.config && deps.config.issueServiceUrl) || process.env.ISSUE_SERVICE_URL || 'http://issue-service:3002';
+      (deps.config && deps.config.issueServiceUrl) ||
+      process.env.ISSUE_SERVICE_URL ||
+      'http://issue-service:3002';
     deps.issueHttpClient = httpClient({ baseURL: issueServiceUrl, timeoutMs: 5000 });
   }
   const app = express();

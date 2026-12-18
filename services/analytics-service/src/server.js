@@ -9,7 +9,9 @@ const { loadConfig } = require('./config');
 const { createApp } = require('./app');
 const { createReportSubmittedConsumer } = require('./events/consumers/reportSubmitted.consumer');
 const { createReportAssignedConsumer } = require('./events/consumers/reportAssigned.consumer');
-const { createReportStatusChangedConsumer } = require('./events/consumers/reportStatusChanged.consumer');
+const {
+  createReportStatusChangedConsumer,
+} = require('./events/consumers/reportStatusChanged.consumer');
 
 const log = logger('analytics-service');
 

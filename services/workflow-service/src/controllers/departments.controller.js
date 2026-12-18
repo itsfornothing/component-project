@@ -31,11 +31,7 @@ async function createDepartment(req, res, next) {
  */
 async function updateDepartment(req, res, next) {
   try {
-    const dept = await departmentsService.updateDepartment(
-      req.deps.pool,
-      req.params.id,
-      req.body
-    );
+    const dept = await departmentsService.updateDepartment(req.deps.pool, req.params.id, req.body);
     res.json(dept);
   } catch (error) {
     next(error);

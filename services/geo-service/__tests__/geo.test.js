@@ -5,8 +5,8 @@
  * reverse geocoding, consumers, and map markers.
  *
  * Feature: civic-link, Property 3: Coordinate validation correctness
- * Feature: civic-link, Property 9: Geocode cache
- * Feature: civic-link, Property 10: Marker currency
+ * Feature: civic-link, Property 9: Reverse geocoding cache hit consistency
+ * Feature: civic-link, Property 10: Marker data currency
  * Validates: Requirements 8.1, 8.2, 8.3, 9.1–9.5, 10.1–10.4, 25.2
  */
 
@@ -955,9 +955,7 @@ describe('GET /geo/nearby (API)', () => {
   });
 
   it('requires authentication', async () => {
-    const res = await request(app)
-      .get('/geo/nearby')
-      .query({ lat: 51.5, lng: -0.1, radius: 1000 });
+    const res = await request(app).get('/geo/nearby').query({ lat: 51.5, lng: -0.1, radius: 1000 });
     expect(res.status).toBe(401);
   });
 });
@@ -995,6 +993,54 @@ describe('GET /geo/reverse (API)', () => {
     await request(app).get('/geo/reverse').query({ lat: 51.5074, lng: -0.1278 });
     expect(nominatimCallCount).toBe(countAfterFirst); // no additional call
   });
+
+  it('starts the 2s timeout when the request is dequeued, not while it is queued', async () => {
+    const { reverseGeocode } = require('../src/services/reverse.service');
+    const slowLat = 12.34567;
+    const slowLng = 12.34567;
+    const fastLat = 23.45678;
+    const fastLng = 23.45678;
+
+    const localStub = http.createServer((req, res) => {
+      const url = new URL(req.url, 'http://127.0.0.1');
+      if (url.searchParams.get('lat') === String(slowLat)) {
+        const timer = setTimeout(() => {
+          try {
+            if (!res.writableEnded) {
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ display_name: 'Too Slow' }));
+            }
+          } catch {
+            // socket already aborted
+          }
+        }, 2400);
+        timer.unref?.();
+        res.on('close', () => clearTimeout(timer));
+      } else {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ display_name: 'Fast Address' }));
+      }
+    });
+
+    await new Promise((resolve) => localStub.listen(0, '127.0.0.1', resolve));
+    const { port } = localStub.address();
+    const nominatim = { baseUrl: `http://127.0.0.1:${port}`, userAgent: 'CivicLinkTest/1.0' };
+
+    try {
+      // Schedule both back-to-back: the second waits in Bottleneck's queue
+      // while the first occupies the single concurrency slot until timeout.
+      const [slowResult, fastResult] = await Promise.all([
+        reverseGeocode(pool, nominatim, slowLat, slowLng),
+        reverseGeocode(pool, nominatim, fastLat, fastLng),
+      ]);
+
+      expect(slowResult).toBe(`${slowLat}, ${slowLng}`);
+      expect(fastResult).toBe('Fast Address');
+    } finally {
+      localStub.closeAllConnections?.();
+      await new Promise((resolve) => localStub.close(resolve));
+    }
+  }, 15000);
 
   it('returns 422 for missing lat', async () => {
     const res = await request(app).get('/geo/reverse').query({ lng: -0.1278 });
@@ -1114,9 +1160,7 @@ describe('GET /geo/markers (API)', () => {
       }),
     });
 
-    const res = await request(app)
-      .get('/geo/markers')
-      .query({ bbox: '-1,51,1,52' }); // London bbox
+    const res = await request(app).get('/geo/markers').query({ bbox: '-1,51,1,52' }); // London bbox
 
     expect(res.status).toBe(200);
     const ids = res.body.markers.map((m) => m.reportId);
@@ -1129,7 +1173,10 @@ describe('GET /geo/markers (API)', () => {
     const roadsId = randomUUID();
     const waterId = randomUUID();
 
-    for (const [id, cat] of [[roadsId, 'Roads'], [waterId, 'Water']]) {
+    for (const [id, cat] of [
+      [roadsId, 'Roads'],
+      [waterId, 'Water'],
+    ]) {
       await handleReportSubmitted({
         pool,
         envelope: makeEnvelope('report.submitted', {
@@ -1188,11 +1235,11 @@ describe('GET /geo/markers (API)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Property 9: Geocode cache
-// Feature: civic-link, Property 9: Geocode cache
+// Property 9: Reverse geocoding cache hit consistency
+// Feature: civic-link, Property 9: Reverse geocoding cache hit consistency
 // Validates: Requirements 10.2, 10.3
 // ---------------------------------------------------------------------------
-describe('Feature: civic-link, Property 9: Geocode cache', () => {
+describe('Feature: civic-link, Property 9: Reverse geocoding cache hit consistency', () => {
   /**
    * For any valid (lat, lng), after one successful reverse lookup, calling reverse
    * again returns the same string AND the Nominatim stub is called exactly once total.
@@ -1232,11 +1279,11 @@ describe('Feature: civic-link, Property 9: Geocode cache', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Property 10: Marker currency
-// Feature: civic-link, Property 10: Marker currency
+// Property 10: Marker data currency
+// Feature: civic-link, Property 10: Marker data currency
 // Validates: Requirements 9.3, 9.4
 // ---------------------------------------------------------------------------
-describe('Feature: civic-link, Property 10: Marker currency', () => {
+describe('Feature: civic-link, Property 10: Marker data currency', () => {
   /**
    * For any sequence of status_changed events (possibly out of order), the
    * marker shows the status from the event with the latest occurredAt.
@@ -1255,7 +1302,10 @@ describe('Feature: civic-link, Property 10: Marker currency', () => {
           }),
           { minLength: 2, maxLength: 6 }
         ),
-        fc.shuffledSubarray(Array.from({ length: 6 }, (_, i) => i), { minLength: 2 }),
+        fc.shuffledSubarray(
+          Array.from({ length: 6 }, (_, i) => i),
+          { minLength: 2 }
+        ),
         async (events, _shuffleOrder) => {
           // Clean slate
           await pool.query('DELETE FROM report_locations');
@@ -1272,6 +1322,7 @@ describe('Feature: civic-link, Property 10: Marker currency', () => {
                 'report.status_changed',
                 {
                   reportId,
+                  citizenId: randomUUID(),
                   fromStatus: 'Submitted',
                   toStatus: e.toStatus,
                   changedBy: randomUUID(),
@@ -1311,10 +1362,9 @@ describe('Feature: civic-link, Property 10: Marker currency', () => {
             }),
           });
 
-          const row = await pool.query(
-            'SELECT status FROM report_locations WHERE report_id = $1',
-            [reportId]
-          );
+          const row = await pool.query('SELECT status FROM report_locations WHERE report_id = $1', [
+            reportId,
+          ]);
 
           if (row.rows.length === 0) return false;
           return row.rows[0].status === winner.toStatus;

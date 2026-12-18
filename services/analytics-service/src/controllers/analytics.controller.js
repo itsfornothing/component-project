@@ -1,6 +1,10 @@
 'use strict';
 
-const { querySummary, queryReports, exportReports } = require('../services/analytics.query.service');
+const {
+  querySummary,
+  queryReports,
+  exportReports,
+} = require('../services/analytics.query.service');
 
 /**
  * GET /analytics/summary

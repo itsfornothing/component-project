@@ -6,9 +6,7 @@
  * @returns {Promise<Object[]>}
  */
 async function findAll(pool) {
-  const { rows } = await pool.query(
-    `SELECT id, name, description FROM departments ORDER BY name`
-  );
+  const { rows } = await pool.query(`SELECT id, name, description FROM departments ORDER BY name`);
   return rows;
 }
 

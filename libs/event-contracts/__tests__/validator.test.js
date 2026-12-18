@@ -101,6 +101,7 @@ describe('validator', () => {
     it('should pass for valid report.status_changed with viaAssignment', () => {
       const data = {
         reportId: '123',
+        citizenId: '456',
         fromStatus: 'Submitted',
         toStatus: 'Assigned',
         changedBy: 'admin-123',
@@ -109,6 +110,20 @@ describe('validator', () => {
       };
 
       expect(() => validate('report.status_changed', data)).not.toThrow();
+    });
+
+    it('should throw for report.status_changed missing citizenId', () => {
+      const data = {
+        reportId: '123',
+        fromStatus: 'Submitted',
+        toStatus: 'Assigned',
+        changedBy: 'admin-123',
+        note: null,
+        viaAssignment: true,
+      };
+
+      expect(() => validate('report.status_changed', data)).toThrow(ValidationError);
+      expect(() => validate('report.status_changed', data)).toThrow(/citizenId/);
     });
 
     it('should throw for unknown eventType', () => {

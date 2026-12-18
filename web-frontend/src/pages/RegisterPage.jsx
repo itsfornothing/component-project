@@ -45,7 +45,9 @@ export default function RegisterPage() {
     <div className="register-page">
       <h1>Create a CivicLink account</h1>
       {successMessage && (
-        <p role="status" className="success-message">{successMessage}</p>
+        <p role="status" className="success-message">
+          {successMessage}
+        </p>
       )}
       <form onSubmit={handleSubmit} noValidate>
         <div>
@@ -82,7 +84,11 @@ export default function RegisterPage() {
             minLength={8}
           />
         </div>
-        {error && <p role="alert" className="error-message">{error}</p>}
+        {error && (
+          <p role="alert" className="error-message">
+            {error}
+          </p>
+        )}
         <button type="submit" disabled={loading}>
           {loading ? 'Creating account…' : 'Create account'}
         </button>

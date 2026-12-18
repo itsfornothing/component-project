@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { ProtectedRoute } from '../components/ProtectedRoute.jsx';
@@ -57,44 +57,35 @@ describe('ProtectedRoute', () => {
 
   describe('authenticated user — role restriction', () => {
     it('renders children when user role is in allowed roles list', () => {
-      renderWithAuth(
-        { isAuthenticated: true, user: { sub: '1', role: 'citizen' } },
-        ['citizen']
-      );
+      renderWithAuth({ isAuthenticated: true, user: { sub: '1', role: 'citizen' } }, ['citizen']);
       expect(screen.getByText('Protected Content')).toBeInTheDocument();
     });
 
     it('renders 403 page when user role is not in allowed roles list', () => {
-      renderWithAuth(
-        { isAuthenticated: true, user: { sub: '2', role: 'officer' } },
-        ['citizen']
-      );
+      renderWithAuth({ isAuthenticated: true, user: { sub: '2', role: 'officer' } }, ['citizen']);
       expect(screen.getByText(/403/)).toBeInTheDocument();
       expect(screen.queryByText('Protected Content')).not.toBeInTheDocument();
     });
 
     it('renders 403 page when citizen tries to access admin-only route', () => {
-      renderWithAuth(
-        { isAuthenticated: true, user: { sub: '1', role: 'citizen' } },
-        ['admin']
-      );
+      renderWithAuth({ isAuthenticated: true, user: { sub: '1', role: 'citizen' } }, ['admin']);
       expect(screen.getByText(/403/)).toBeInTheDocument();
       expect(screen.queryByText('Protected Content')).not.toBeInTheDocument();
     });
 
     it('renders children when admin accesses admin+officer route', () => {
-      renderWithAuth(
-        { isAuthenticated: true, user: { sub: '3', role: 'admin' } },
-        ['officer', 'admin']
-      );
+      renderWithAuth({ isAuthenticated: true, user: { sub: '3', role: 'admin' } }, [
+        'officer',
+        'admin',
+      ]);
       expect(screen.getByText('Protected Content')).toBeInTheDocument();
     });
 
     it('renders 403 page when citizen tries to access officer+admin route', () => {
-      renderWithAuth(
-        { isAuthenticated: true, user: { sub: '1', role: 'citizen' } },
-        ['officer', 'admin']
-      );
+      renderWithAuth({ isAuthenticated: true, user: { sub: '1', role: 'citizen' } }, [
+        'officer',
+        'admin',
+      ]);
       expect(screen.getByText(/403/)).toBeInTheDocument();
     });
   });

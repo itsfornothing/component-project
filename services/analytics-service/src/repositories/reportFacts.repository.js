@@ -16,13 +16,18 @@
  * @returns {{ where: string, params: any[], nextIndex: number }}
  */
 function buildWhereClause(filters, startIndex = 1) {
-  const { from, to, category, departmentId, status, forceDepartmentId } = filters;
+  const { from, to, category, departmentId, status, forceDepartmentId, denyAll } = filters;
   const conditions = [];
   const params = [];
   let idx = startIndex;
 
+  // Officer without a department claim sees no rows (never unscoped data)
+  if (denyAll) {
+    conditions.push('1 = 0');
+  }
+
   // Officer scope: always restrict to their department
-  const effectiveDeptId = forceDepartmentId || departmentId;
+  const effectiveDeptId = forceDepartmentId || (denyAll ? undefined : departmentId);
   if (effectiveDeptId) {
     conditions.push(`department_id = $${idx++}`);
     params.push(effectiveDeptId);
@@ -78,10 +83,7 @@ function mapRow(r) {
  * @param {string} reportId
  */
 async function findByReportId(pool, reportId) {
-  const { rows } = await pool.query(
-    'SELECT * FROM report_facts WHERE report_id = $1',
-    [reportId]
-  );
+  const { rows } = await pool.query('SELECT * FROM report_facts WHERE report_id = $1', [reportId]);
   return rows[0] || null;
 }
 
@@ -127,9 +129,7 @@ async function getSummary(pool, filters) {
   );
 
   const avgResolutionHours =
-    resRows[0] && resRows[0].avg_hours !== null
-      ? parseFloat(resRows[0].avg_hours)
-      : null;
+    resRows[0] && resRows[0].avg_hours !== null ? parseFloat(resRows[0].avg_hours) : null;
 
   return {
     byStatus: statusRows.map((r) => ({ status: r.status, count: parseInt(r.count, 10) })),

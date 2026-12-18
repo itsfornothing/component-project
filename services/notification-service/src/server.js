@@ -11,7 +11,9 @@ const { createUserRegisteredConsumer } = require('./events/consumers/userRegiste
 const { createUserUpdatedConsumer } = require('./events/consumers/userUpdated.consumer');
 const { createReportSubmittedConsumer } = require('./events/consumers/reportSubmitted.consumer');
 const { createReportAssignedConsumer } = require('./events/consumers/reportAssigned.consumer');
-const { createReportStatusChangedConsumer } = require('./events/consumers/reportStatusChanged.consumer');
+const {
+  createReportStatusChangedConsumer,
+} = require('./events/consumers/reportStatusChanged.consumer');
 const { retryPendingEmails } = require('./services/notification.service');
 
 const log = logger('notification-service');

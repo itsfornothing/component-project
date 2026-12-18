@@ -1,12 +1,7 @@
 'use strict';
 
 function loadConfig() {
-  const required = [
-    'WORKFLOW_DATABASE_URL',
-    'WORKFLOW_PORT',
-    'RABBITMQ_URL',
-    'AUTH_JWKS_URL',
-  ];
+  const required = ['WORKFLOW_DATABASE_URL', 'WORKFLOW_PORT', 'RABBITMQ_URL', 'AUTH_JWKS_URL'];
 
   const missing = required.filter((key) => !process.env[key]);
   if (missing.length > 0) {

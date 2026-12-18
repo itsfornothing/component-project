@@ -10,14 +10,11 @@
  */
 
 const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const fc = require('fast-check');
 const { startPostgres } = require('@civic-link/service-kit/test-utils');
 const { runMigrations } = require('@civic-link/service-kit');
-const {
-  handleUserRegistered,
-  handleUserUpdated,
-} = require('../src/services/userContact.service');
+const { handleUserRegistered, handleUserUpdated } = require('../src/services/userContact.service');
 
 /** Build a minimal event envelope with an explicit eventId */
 function makeEnvelope(eventType, data, occurredAt, eventId) {
@@ -99,7 +96,11 @@ describe('User contact consumers', () => {
       });
 
       await handleUserRegistered({ pool: pg.pool, envelope, transporter: mockTransporter });
-      const outcome2 = await handleUserRegistered({ pool: pg.pool, envelope, transporter: mockTransporter });
+      const outcome2 = await handleUserRegistered({
+        pool: pg.pool,
+        envelope,
+        transporter: mockTransporter,
+      });
 
       expect(outcome2.result).toBe('duplicate');
 
@@ -145,7 +146,13 @@ describe('User contact consumers', () => {
         pool: pg.pool,
         envelope: makeEnvelope(
           'user.registered',
-          { userId, email: 'update@test.com', fullName: 'Update User', role: 'citizen', departmentId: null },
+          {
+            userId,
+            email: 'update@test.com',
+            fullName: 'Update User',
+            role: 'citizen',
+            departmentId: null,
+          },
           t1
         ),
         transporter: mockTransporter,
@@ -153,7 +160,14 @@ describe('User contact consumers', () => {
 
       const updatedEnvelope = makeEnvelope(
         'user.updated',
-        { userId, email: 'updated@test.com', fullName: 'Updated User', role: 'officer', departmentId: deptId, isActive: true },
+        {
+          userId,
+          email: 'updated@test.com',
+          fullName: 'Updated User',
+          role: 'officer',
+          departmentId: deptId,
+          isActive: true,
+        },
         t2
       );
       const outcome = await handleUserUpdated({ pool: pg.pool, envelope: updatedEnvelope });
@@ -179,7 +193,13 @@ describe('User contact consumers', () => {
         pool: pg.pool,
         envelope: makeEnvelope(
           'user.registered',
-          { userId, email: 'fresh@test.com', fullName: 'Fresh User', role: 'officer', departmentId: null },
+          {
+            userId,
+            email: 'fresh@test.com',
+            fullName: 'Fresh User',
+            role: 'officer',
+            departmentId: null,
+          },
           t1
         ),
         transporter: mockTransporter,
@@ -187,7 +207,14 @@ describe('User contact consumers', () => {
 
       const staleEnvelope = makeEnvelope(
         'user.updated',
-        { userId, email: 'stale@test.com', fullName: 'Stale User', role: 'citizen', departmentId: null, isActive: false },
+        {
+          userId,
+          email: 'stale@test.com',
+          fullName: 'Stale User',
+          role: 'citizen',
+          departmentId: null,
+          isActive: false,
+        },
         t2
       );
       await handleUserUpdated({ pool: pg.pool, envelope: staleEnvelope });
@@ -210,7 +237,13 @@ describe('User contact consumers', () => {
         pool: pg.pool,
         envelope: makeEnvelope(
           'user.registered',
-          { userId, email: 'idem2@test.com', fullName: 'Idem User', role: 'citizen', departmentId: null },
+          {
+            userId,
+            email: 'idem2@test.com',
+            fullName: 'Idem User',
+            role: 'citizen',
+            departmentId: null,
+          },
           t1
         ),
         transporter: mockTransporter,
@@ -218,7 +251,14 @@ describe('User contact consumers', () => {
 
       const updatedEnvelope = makeEnvelope(
         'user.updated',
-        { userId, email: 'idem2-new@test.com', fullName: 'Idem User', role: 'citizen', departmentId: null, isActive: true },
+        {
+          userId,
+          email: 'idem2-new@test.com',
+          fullName: 'Idem User',
+          role: 'citizen',
+          departmentId: null,
+          isActive: true,
+        },
         t2
       );
 
@@ -237,7 +277,7 @@ describe('User contact consumers', () => {
 
   // ─── Property 11: User contact data currency ──────────────────────────────
 
-  describe('Property 11: user_contacts reflects newest occurredAt after any event ordering and duplication', () => {
+  describe('Feature: civic-link, Property 11: User contact data currency', () => {
     /**
      * Strategy: generate N distinct user.updated events (each with a unique eventId
      * and a unique timestamp). Shuffle them to simulate arbitrary arrival order.
@@ -257,9 +297,9 @@ describe('User contact consumers', () => {
               return fc.tuple(
                 fc.uuid(), // shared userId
                 fc.uniqueArray(
-                  fc.integer({ min: 1, max: 10000 }).map((offset) =>
-                    new Date(baseMs + offset * 60_000).toISOString()
-                  ),
+                  fc
+                    .integer({ min: 1, max: 10000 })
+                    .map((offset) => new Date(baseMs + offset * 60_000).toISOString()),
                   { minLength: n, maxLength: n }
                 ),
                 fc.array(
@@ -297,7 +337,13 @@ describe('User contact consumers', () => {
               ).toISOString();
               const registeredEnvelope = makeEnvelope(
                 'user.registered',
-                { userId, email: 'seed@test.com', fullName: 'Seed User', role: 'citizen', departmentId: null },
+                {
+                  userId,
+                  email: 'seed@test.com',
+                  fullName: 'Seed User',
+                  role: 'citizen',
+                  departmentId: null,
+                },
                 registeredTs
               );
               await handleUserRegistered({
@@ -316,9 +362,7 @@ describe('User contact consumers', () => {
               }
 
               // Determine expected winner: the envelope with the latest timestamp
-              const winner = envelopes.reduce((a, b) =>
-                a.occurredAt > b.occurredAt ? a : b
-              );
+              const winner = envelopes.reduce((a, b) => (a.occurredAt > b.occurredAt ? a : b));
 
               // The winner's timestamp must be > registeredTs for the update to take effect
               const { rows } = await pg.pool.query(
@@ -341,14 +385,12 @@ describe('User contact consumers', () => {
 
               // Clean up for next fast-check iteration
               await pg.pool.query('DELETE FROM user_contacts WHERE user_id = $1', [userId]);
-              await pg.pool.query(
-                'DELETE FROM notifications WHERE recipient_user_id = $1',
-                [userId]
-              );
-              await pg.pool.query(
-                'DELETE FROM processed_events WHERE event_id = ANY($1::text[])',
-                [[registeredEnvelope.eventId, ...envelopes.map((e) => e.eventId)]]
-              );
+              await pg.pool.query('DELETE FROM notifications WHERE recipient_user_id = $1', [
+                userId,
+              ]);
+              await pg.pool.query('DELETE FROM processed_events WHERE event_id = ANY($1::text[])', [
+                [registeredEnvelope.eventId, ...envelopes.map((e) => e.eventId)],
+              ]);
             }
           ),
           { numRuns: 100 }

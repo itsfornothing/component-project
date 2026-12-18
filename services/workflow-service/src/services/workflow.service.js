@@ -28,15 +28,33 @@ function isValidTransition(from, to) {
   return allowed.includes(to);
 }
 
+const reportIdSchema = z.string().uuid();
+
 const assignBodySchema = z.object({
   departmentId: z.string().uuid('departmentId must be a UUID'),
-  officerId: z.string().uuid('officerId must be a UUID').optional(),
+  // OpenAPI marks officerId nullable; null is equivalent to omitting it.
+  officerId: z.string().uuid('officerId must be a UUID').nullish(),
 });
 
 const statusBodySchema = z.object({
-  toStatus: z.string().min(1, 'toStatus is required'),
-  note: z.string().optional(),
+  toStatus: z.enum(['Submitted', 'Assigned', 'InProgress', 'Resolved', 'Rejected'], {
+    errorMap: () => ({ message: 'toStatus is invalid' }),
+  }),
+  // OpenAPI marks note nullable; null is equivalent to no note.
+  note: z.string().nullish(),
 });
+
+/**
+ * Validate a report ID path parameter and throw a 404 when malformed so that
+ * Postgres never receives an invalid UUID (which would surface as a 500).
+ * @param {string} reportId
+ */
+function parseReportId(reportId) {
+  if (!reportIdSchema.safeParse(reportId).success) {
+    throw new HttpError(404, 'NOT_FOUND', 'Report not found');
+  }
+  return reportId;
+}
 
 /**
  * POST /workflow/reports/:id/assign — admin only.
@@ -51,7 +69,8 @@ const statusBodySchema = z.object({
  * @returns {Promise<Object>} new assignment row
  */
 async function assignReport({ pool, reportId, body, user, authHeader, issueHttpClient }) {
-  const { departmentId, officerId } = assignBodySchema.parse(body);
+  reportId = parseReportId(reportId);
+  const { departmentId, officerId = null } = assignBodySchema.parse(body);
 
   // Forward the caller's Authorization header via ALS so httpClient picks it up
   if (authHeader) {
@@ -71,11 +90,14 @@ async function assignReport({ pool, reportId, body, user, authHeader, issueHttpC
     throw new HttpError(503, 'SERVICE_UNAVAILABLE', 'Issue service is unavailable');
   }
 
-  // Pre-seed report_cache before taking the row lock
+  // Pre-seed report_cache before taking the row lock. The issue-service status
+  // is authoritative when no cached row exists yet (e.g. consumer lag), so a
+  // Resolved/Rejected report cannot be reassigned just because the cache is empty.
   await workflowRepo.upsertReportCache(pool, {
     reportId,
     citizenId: issueReport.citizenId || issueReport.citizen_id,
     category: issueReport.category,
+    status: issueReport.status || 'Submitted',
   });
 
   const client = await pool.connect();
@@ -87,7 +109,11 @@ async function assignReport({ pool, reportId, body, user, authHeader, issueHttpC
 
     // Guard: Resolved/Rejected cannot be (re)assigned
     if (cached.status === 'Resolved' || cached.status === 'Rejected') {
-      throw new HttpError(409, 'CANNOT_ASSIGN', `Cannot assign a report with status ${cached.status}`);
+      throw new HttpError(
+        409,
+        'CANNOT_ASSIGN',
+        `Cannot assign a report with status ${cached.status}`
+      );
     }
 
     // Validate department exists
@@ -146,6 +172,7 @@ async function assignReport({ pool, reportId, body, user, authHeader, issueHttpC
       });
       await enqueue(client, 'report.status_changed', {
         reportId,
+        citizenId: cached.citizen_id,
         fromStatus,
         toStatus,
         changedBy: user.sub,
@@ -175,6 +202,7 @@ async function assignReport({ pool, reportId, body, user, authHeader, issueHttpC
  * @returns {Promise<Object>} status_history row
  */
 async function changeStatus({ pool, reportId, body, user }) {
+  reportId = parseReportId(reportId);
   const { toStatus, note } = statusBodySchema.parse(body);
 
   const client = await pool.connect();
@@ -220,7 +248,11 @@ async function changeStatus({ pool, reportId, body, user }) {
 
     // Resolved/Rejected require a non-empty note
     if ((toStatus === 'Resolved' || toStatus === 'Rejected') && (!note || !note.trim())) {
-      throw new HttpError(422, 'NOTE_REQUIRED', 'A note is required when resolving or rejecting a report');
+      throw new HttpError(
+        422,
+        'NOTE_REQUIRED',
+        'A note is required when resolving or rejecting a report'
+      );
     }
 
     // Insert status history
@@ -238,6 +270,7 @@ async function changeStatus({ pool, reportId, body, user }) {
     // Enqueue event
     await enqueue(client, 'report.status_changed', {
       reportId,
+      citizenId: cached.citizen_id,
       fromStatus,
       toStatus,
       changedBy: user.sub,
@@ -265,6 +298,7 @@ async function changeStatus({ pool, reportId, body, user }) {
  * @returns {Promise<Object[]>}
  */
 async function getHistory({ pool, reportId, user }) {
+  reportId = parseReportId(reportId);
   const cached = await workflowRepo.findReportCache(pool, reportId, false);
 
   if (!cached) {

@@ -1,10 +1,13 @@
 'use strict';
 
 const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const { startPostgres } = require('@civic-link/service-kit/test-utils');
 const { runMigrations } = require('@civic-link/service-kit');
-const { handleUserRegistered, handleUserUpdated } = require('../src/services/officer-events.service');
+const {
+  handleUserRegistered,
+  handleUserUpdated,
+} = require('../src/services/officer-events.service');
 
 /** Build a minimal event envelope for testing */
 function makeEnvelope(eventType, data, occurredAt) {
@@ -74,10 +77,7 @@ describe('Officer event consumers', () => {
       expect(outcome.result).toBe('skipped');
       expect(outcome.upserted).toBe(false);
 
-      const { rows } = await pg.pool.query(
-        `SELECT 1 FROM officers WHERE user_id = $1`,
-        [userId]
-      );
+      const { rows } = await pg.pool.query(`SELECT 1 FROM officers WHERE user_id = $1`, [userId]);
       expect(rows.length).toBe(0);
     });
 
@@ -95,10 +95,7 @@ describe('Officer event consumers', () => {
 
       expect(outcome.result).toBe('skipped');
 
-      const { rows } = await pg.pool.query(
-        `SELECT 1 FROM officers WHERE user_id = $1`,
-        [userId]
-      );
+      const { rows } = await pg.pool.query(`SELECT 1 FROM officers WHERE user_id = $1`, [userId]);
       expect(rows.length).toBe(0);
     });
 
@@ -117,10 +114,9 @@ describe('Officer event consumers', () => {
 
       expect(outcome2.result).toBe('duplicate');
 
-      const { rows } = await pg.pool.query(
-        `SELECT COUNT(*) FROM officers WHERE user_id = $1`,
-        [userId]
-      );
+      const { rows } = await pg.pool.query(`SELECT COUNT(*) FROM officers WHERE user_id = $1`, [
+        userId,
+      ]);
       expect(parseInt(rows[0].count, 10)).toBe(1);
     });
 
@@ -273,10 +269,9 @@ describe('Officer event consumers', () => {
       );
       await handleUserUpdated({ pool: pg.pool, envelope: updatedEnvelope });
 
-      const { rows } = await pg.pool.query(
-        `SELECT is_active FROM officers WHERE user_id = $1`,
-        [userId]
-      );
+      const { rows } = await pg.pool.query(`SELECT is_active FROM officers WHERE user_id = $1`, [
+        userId,
+      ]);
       expect(rows[0].is_active).toBe(false);
     });
 
@@ -319,10 +314,9 @@ describe('Officer event consumers', () => {
 
       expect(outcome2.result).toBe('duplicate');
 
-      const { rows } = await pg.pool.query(
-        `SELECT COUNT(*) FROM officers WHERE user_id = $1`,
-        [userId]
-      );
+      const { rows } = await pg.pool.query(`SELECT COUNT(*) FROM officers WHERE user_id = $1`, [
+        userId,
+      ]);
       expect(parseInt(rows[0].count, 10)).toBe(1);
     });
 

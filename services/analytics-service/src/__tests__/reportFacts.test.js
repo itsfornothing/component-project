@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Feature: civic-link, Property 8: Analytics from events
+ * Feature: civic-link, Property 8: Analytics facts populated from events only
  *
  * For any permutation and duplication of one report's events with
  * monotonically increasing occurredAt, the final report_facts row is
@@ -11,7 +11,7 @@
  */
 
 const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const fc = require('fast-check');
 const { startPostgres } = require('@civic-link/service-kit/test-utils');
 const { runMigrations } = require('@civic-link/service-kit');
@@ -49,10 +49,7 @@ async function dispatch(pool, envelope) {
 
 /** Fetch the report_facts row for a given reportId */
 async function fetchFact(pool, reportId) {
-  const { rows } = await pool.query(
-    'SELECT * FROM report_facts WHERE report_id = $1',
-    [reportId]
-  );
+  const { rows } = await pool.query('SELECT * FROM report_facts WHERE report_id = $1', [reportId]);
   return rows[0] || null;
 }
 
@@ -94,6 +91,96 @@ describe('analytics-service: report_facts consumers', () => {
       expect(row.latitude).toBeNull();
       expect(row.longitude).toBeNull();
     });
+
+    it('later report.submitted fills citizen_id, title, category and keeps existing status', async () => {
+      const reportId = uuidv4();
+      const citizenId = uuidv4();
+
+      await handleReportStatusChanged({
+        pool: pg.pool,
+        envelope: makeEnvelope(
+          'report.status_changed',
+          { reportId, citizenId, toStatus: 'Assigned', viaAssignment: false },
+          '2024-05-01T10:30:00.000Z'
+        ),
+      });
+
+      await handleReportSubmitted({
+        pool: pg.pool,
+        envelope: makeEnvelope(
+          'report.submitted',
+          {
+            reportId,
+            citizenId,
+            category: 'Roads',
+            title: 'Late submitted title',
+            latitude: 51.5,
+            longitude: -0.1,
+            createdAt: '2024-05-01T10:00:00.000Z',
+          },
+          '2024-05-01T10:00:00.000Z'
+        ),
+      });
+
+      const row = await fetchFact(pg.pool, reportId);
+      expect(row.status).toBe('Assigned');
+      expect(row.citizen_id).toBe(citizenId);
+      expect(row.title).toBe('Late submitted title');
+      expect(row.category).toBe('Roads');
+      expect(row.latitude).toBeCloseTo(51.5);
+      expect(row.longitude).toBeCloseTo(-0.1);
+    });
+  });
+
+  // ─── 1b. report.assigned without assignedAt falls back to occurredAt ───────
+
+  describe('report.assigned timestamp fallback', () => {
+    it('uses envelope.occurredAt as assigned_at when event data has no assignedAt', async () => {
+      const reportId = uuidv4();
+      const citizenId = uuidv4();
+      const departmentId = uuidv4();
+      const occurredAt = '2024-05-02T11:00:00.000Z';
+
+      await handleReportSubmitted({
+        pool: pg.pool,
+        envelope: makeEnvelope(
+          'report.submitted',
+          {
+            reportId,
+            citizenId,
+            category: 'Water',
+            title: 'Assigned without explicit timestamp',
+            latitude: 51.5,
+            longitude: -0.1,
+            createdAt: '2024-05-02T10:00:00.000Z',
+          },
+          '2024-05-02T10:00:00.000Z'
+        ),
+      });
+
+      // report.assigned.v1 schema does not include assignedAt
+      await handleReportAssigned({
+        pool: pg.pool,
+        envelope: makeEnvelope(
+          'report.assigned',
+          {
+            reportId,
+            citizenId,
+            departmentId,
+            departmentName: 'Water Dept',
+            officerId: null,
+            assignedBy: uuidv4(),
+          },
+          occurredAt
+        ),
+      });
+
+      const row = await fetchFact(pg.pool, reportId);
+      expect(row.department_id).toBe(departmentId);
+      expect(row.department_name).toBe('Water Dept');
+      expect(new Date(row.assigned_at).toISOString()).toBe(occurredAt);
+      expect(new Date(row.assignment_event_at).toISOString()).toBe(occurredAt);
+    });
   });
 
   // ─── 2. Stale-event does not overwrite recent data ─────────────────────────
@@ -105,12 +192,28 @@ describe('analytics-service: report_facts consumers', () => {
 
       const newerEnvelope = makeEnvelope(
         'report.submitted',
-        { reportId, citizenId, category: 'Roads', title: 'Pothole', latitude: 51.5, longitude: -0.1, createdAt: '2024-05-01T10:00:00.000Z' },
+        {
+          reportId,
+          citizenId,
+          category: 'Roads',
+          title: 'Pothole',
+          latitude: 51.5,
+          longitude: -0.1,
+          createdAt: '2024-05-01T10:00:00.000Z',
+        },
         '2024-05-01T10:00:00.000Z'
       );
       const olderEnvelope = makeEnvelope(
         'report.submitted',
-        { reportId, citizenId, category: 'Water', title: 'Old Title', latitude: 52.0, longitude: -0.2, createdAt: '2024-04-30T09:00:00.000Z' },
+        {
+          reportId,
+          citizenId,
+          category: 'Water',
+          title: 'Old Title',
+          latitude: 52.0,
+          longitude: -0.2,
+          createdAt: '2024-04-30T09:00:00.000Z',
+        },
         '2024-04-30T09:00:00.000Z'
       );
 
@@ -158,7 +261,15 @@ describe('analytics-service: report_facts consumers', () => {
 
       const envelope = makeEnvelope(
         'report.submitted',
-        { reportId, citizenId, category: 'Roads', title: 'Crack', latitude: 51.5, longitude: -0.1, createdAt: occurredAt },
+        {
+          reportId,
+          citizenId,
+          category: 'Roads',
+          title: 'Crack',
+          latitude: 51.5,
+          longitude: -0.1,
+          createdAt: occurredAt,
+        },
         occurredAt,
         eventId
       );
@@ -185,7 +296,13 @@ describe('analytics-service: report_facts consumers', () => {
 
       const envelope = makeEnvelope(
         'report.assigned',
-        { reportId, citizenId, departmentId: deptId, departmentName: 'Roads Dept', assignedAt: occurredAt },
+        {
+          reportId,
+          citizenId,
+          departmentId: deptId,
+          departmentName: 'Roads Dept',
+          assignedAt: occurredAt,
+        },
         occurredAt,
         eventId
       );
@@ -286,7 +403,7 @@ describe('analytics-service: report_facts consumers', () => {
 
   // ─── 5. Property 8: Permutation + duplication idempotency ─────────────────
 
-  describe('Property 8: Analytics from events — permutation and duplication idempotency', () => {
+  describe('Feature: civic-link, Property 8: Analytics facts populated from events only — permutation and duplication idempotency', () => {
     /**
      * Strategy: for a single report generate three events (submitted, assigned,
      * status_changed) each with a distinct monotonically increasing occurredAt.
@@ -325,7 +442,17 @@ describe('analytics-service: report_facts consumers', () => {
                 return [t0, t1, t2];
               }),
           }),
-          async ({ reportId, citizenId, deptId, category, title, latitude, longitude, toStatus, ts }) => {
+          async ({
+            reportId,
+            citizenId,
+            deptId,
+            category,
+            title,
+            latitude,
+            longitude,
+            toStatus,
+            ts,
+          }) => {
             const [t0, t1, t2] = ts;
 
             // Build three canonical envelopes with stable eventIds
@@ -336,7 +463,13 @@ describe('analytics-service: report_facts consumers', () => {
             );
             const assignedEnv = makeEnvelope(
               'report.assigned',
-              { reportId, citizenId, departmentId: deptId, departmentName: 'Test Dept', assignedAt: t1 },
+              {
+                reportId,
+                citizenId,
+                departmentId: deptId,
+                departmentName: 'Test Dept',
+                assignedAt: t1,
+              },
               t1
             );
             const statusEnv = makeEnvelope(

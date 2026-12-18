@@ -38,21 +38,23 @@ function createTransporter(smtpConfig) {
 }
 
 /**
- * Sends an email. Retries up to 3 attempts with 1s/2s/4s exponential backoff.
+ * Sends an email, retrying up to `maxAttempts` times (default 3) with
+ * 1s/2s/4s exponential backoff between attempts.
  * Returns { success: true, attempts } or { success: false, attempts, error }.
  *
  * @param {{ to: string, subject: string, text: string, from: string }} mailOptions
  * @param {Object} [transporter] - Optional nodemailer transporter override
+ * @param {number} [maxAttempts=3] - Maximum send attempts (1 for retry-job rows)
  * @returns {Promise<{ success: boolean, attempts: number, error?: Error }>}
  */
-async function sendEmail(mailOptions, transporter) {
+async function sendEmail(mailOptions, transporter, maxAttempts = 3) {
   const transport = getTransporter(transporter);
-  const maxAttempts = 3;
+  const attemptLimit = Math.max(1, maxAttempts);
   const delays = [1000, 2000, 4000];
 
   let lastError;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  for (let attempt = 1; attempt <= attemptLimit; attempt++) {
     try {
       await transport.sendMail(mailOptions);
       return { success: true, attempts: attempt };
@@ -60,13 +62,13 @@ async function sendEmail(mailOptions, transporter) {
       lastError = err;
       log.warn({ err, attempt }, 'Email send attempt failed');
 
-      if (attempt < maxAttempts) {
+      if (attempt < attemptLimit) {
         await new Promise((resolve) => setTimeout(resolve, delays[attempt - 1]));
       }
     }
   }
 
-  return { success: false, attempts: maxAttempts, error: lastError };
+  return { success: false, attempts: attemptLimit, error: lastError };
 }
 
 module.exports = { sendEmail, createTransporter, getTransporter };

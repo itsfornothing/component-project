@@ -200,6 +200,7 @@ function statusChangedEnvelope(reportId, toStatus, occurredAt, overrides = {}) {
     producer: 'workflow-service',
     data: {
       reportId,
+      citizenId: uuidv4(),
       fromStatus: 'Submitted',
       toStatus,
       changedBy: uuidv4(),
@@ -1356,6 +1357,18 @@ describe('report.status_changed handler', () => {
     const processed = await pool.query('SELECT COUNT(*)::int AS count FROM processed_events');
     expect(processed.rows[0].count).toBe(0);
   });
+
+  it('rejects report.status_changed payloads missing citizenId before recording processed', async () => {
+    const report = await seedReport();
+    const envelope = statusChangedEnvelope(report.id, 'Assigned', new Date().toISOString());
+    delete envelope.data.citizenId;
+
+    await expect(handleReportStatusChanged({ pool, envelope })).rejects.toMatchObject({
+      name: 'ValidationError',
+    });
+    const processed = await pool.query('SELECT COUNT(*)::int AS count FROM processed_events');
+    expect(processed.rows[0].count).toBe(0);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1510,7 +1523,13 @@ describe('report.assigned handler', () => {
 // Property 5: valid coordinates required
 // ---------------------------------------------------------------------------
 
-describe('Feature: civic-link, Property 5: Valid coordinates required', () => {
+/**
+ * Feature: civic-link, Property 6: Role-scoped report visibility
+ * Feature: civic-link, Property 12: Issue-service department sync
+ * Feature: civic-link, Property 5: Report submission requires valid coordinates
+ * Feature: civic-link, Property 4: Event idempotency
+ */
+describe('Feature: civic-link, Property 5: Report submission requires valid coordinates', () => {
   it('returns 422 iff geo returns valid:false and persists only valid reports', async () => {
     const token = tokenFor('citizen');
     let persisted = 0;

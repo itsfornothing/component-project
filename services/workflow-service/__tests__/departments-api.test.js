@@ -163,10 +163,7 @@ describe('Departments API', () => {
     });
 
     it('returns 401 when unauthenticated', async () => {
-      await request(app)
-        .post('/departments')
-        .send({ name: 'Unauthed Dept' })
-        .expect(401);
+      await request(app).post('/departments').send({ name: 'Unauthed Dept' }).expect(401);
     });
   });
 
@@ -215,6 +212,16 @@ describe('Departments API', () => {
       expect(response).toSatisfyApiSpec();
     });
 
+    it('returns 404 (not 500) for a malformed department id', async () => {
+      const response = await request(app)
+        .patch('/departments/not-a-uuid')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Ghost' })
+        .expect(404);
+
+      expect(response.body.error.code).toBe('NOT_FOUND');
+    });
+
     it('returns 409 when new name conflicts with existing department', async () => {
       const response = await request(app)
         .patch(`/departments/${deptId}`)
@@ -236,10 +243,7 @@ describe('Departments API', () => {
     });
 
     it('returns 401 when unauthenticated', async () => {
-      await request(app)
-        .patch(`/departments/${deptId}`)
-        .send({ name: 'Unauthed' })
-        .expect(401);
+      await request(app).patch(`/departments/${deptId}`).send({ name: 'Unauthed' }).expect(401);
     });
   });
 
@@ -262,10 +266,9 @@ describe('Departments API', () => {
       expect(response).toSatisfyApiSpec();
 
       // Verify it's gone
-      const { rows: remaining } = await pg.pool.query(
-        `SELECT 1 FROM departments WHERE id = $1`,
-        [deptId]
-      );
+      const { rows: remaining } = await pg.pool.query(`SELECT 1 FROM departments WHERE id = $1`, [
+        deptId,
+      ]);
       expect(remaining.length).toBe(0);
     });
 
@@ -368,6 +371,15 @@ describe('Departments API', () => {
       expect(response).toSatisfyApiSpec();
     });
 
+    it('returns 404 (not 500) for a malformed department id', async () => {
+      const response = await request(app)
+        .delete('/departments/not-a-uuid')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(404);
+
+      expect(response.body.error.code).toBe('NOT_FOUND');
+    });
+
     it('returns 403 for non-admin', async () => {
       const { rows } = await pg.pool.query(
         `INSERT INTO departments (name) VALUES ($1) RETURNING id`,
@@ -384,9 +396,7 @@ describe('Departments API', () => {
     });
 
     it('returns 401 when unauthenticated', async () => {
-      await request(app)
-        .delete('/departments/00000000-0000-0000-0000-000000000000')
-        .expect(401);
+      await request(app).delete('/departments/00000000-0000-0000-0000-000000000000').expect(401);
     });
   });
 });

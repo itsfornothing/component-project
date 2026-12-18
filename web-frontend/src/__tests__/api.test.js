@@ -1,150 +1,137 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-// We need to test the api module with a mocked axios instance.
-// Because api.js uses import.meta.env, we stub that via vi.stubEnv before importing.
+// Capture the interceptor callbacks registered by the real api module.
+const mocks = vi.hoisted(() => {
+  const requestHandlers = [];
+  const responseHandlers = [];
+  const instance = {
+    interceptors: {
+      request: {
+        use: vi.fn((fn) => {
+          requestHandlers.push(fn);
+        }),
+      },
+      response: {
+        use: vi.fn((onFulfilled, onRejected) => {
+          responseHandlers.push({ onFulfilled, onRejected });
+        }),
+      },
+    },
+    post: vi.fn(),
+  };
+  return { instance, requestHandlers, responseHandlers };
+});
+
+vi.mock('axios', () => ({
+  default: {
+    create: vi.fn(() => mocks.instance),
+  },
+}));
+
+import api, { setUnauthorizedHandler } from '../services/api.js';
 
 describe('api service', () => {
-  let axiosMock;
-  let requestInterceptor;
-  let responseInterceptor;
-
-  beforeEach(async () => {
-    // Clear localStorage before each test
+  beforeEach(() => {
     localStorage.clear();
-
-    // We build a minimal axios-like mock to capture interceptors
-    requestInterceptor = null;
-    responseInterceptor = null;
-
-    axiosMock = {
-      create: vi.fn(() => ({
-        interceptors: {
-          request: {
-            use: vi.fn((fn) => {
-              requestInterceptor = fn;
-            }),
-          },
-          response: {
-            use: vi.fn((successFn, errorFn) => {
-              responseInterceptor = { successFn, errorFn };
-            }),
-          },
-        },
-      })),
-    };
+    vi.clearAllMocks();
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    setUnauthorizedHandler(null);
     localStorage.clear();
+  });
+
+  it('creates the axios instance and registers request/response interceptors', () => {
+    expect(api).toBe(mocks.instance);
+    expect(mocks.requestHandlers).toHaveLength(1);
+    expect(mocks.responseHandlers).toHaveLength(1);
   });
 
   describe('request interceptor — Bearer token', () => {
     it('attaches Authorization header when token is in localStorage', () => {
       localStorage.setItem('token', 'test-jwt-token');
-
-      // Simulate what the request interceptor does
       const config = { headers: {} };
-      const token = localStorage.getItem('token');
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
 
-      expect(config.headers.Authorization).toBe('Bearer test-jwt-token');
+      const result = mocks.requestHandlers[0](config);
+
+      expect(result.headers.Authorization).toBe('Bearer test-jwt-token');
+      expect(result).toBe(config);
     });
 
     it('does not attach Authorization header when no token in localStorage', () => {
       const config = { headers: {} };
-      const token = localStorage.getItem('token');
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
+
+      mocks.requestHandlers[0](config);
 
       expect(config.headers.Authorization).toBeUndefined();
     });
   });
 
   describe('response interceptor — 401 handling', () => {
-    it('clears token and calls handler on 401 response for non-login URL', () => {
+    it('clears token and calls handler on 401 response for non-login URL', async () => {
       localStorage.setItem('token', 'some-token');
       const handler = vi.fn();
+      setUnauthorizedHandler(handler);
 
-      let unauthorizedHandler = handler;
-
-      // Simulate the response error interceptor logic
       const error = {
         response: { status: 401 },
         config: { url: '/api/reports' },
       };
 
-      if (
-        error.response &&
-        error.response.status === 401 &&
-        !error.config.url.includes('/auth/login')
-      ) {
-        localStorage.removeItem('token');
-        if (unauthorizedHandler) {
-          unauthorizedHandler();
-        }
-      }
+      const onRejected = mocks.responseHandlers[0].onRejected;
+      await expect(onRejected(error)).rejects.toBe(error);
 
       expect(localStorage.getItem('token')).toBeNull();
       expect(handler).toHaveBeenCalledOnce();
     });
 
-    it('does NOT clear token or call handler on 401 from /auth/login', () => {
+    it('does NOT clear token or call handler on 401 from /auth/login', async () => {
       localStorage.setItem('token', 'some-token');
       const handler = vi.fn();
+      setUnauthorizedHandler(handler);
 
-      let unauthorizedHandler = handler;
-
-      // Simulate the response error interceptor logic
       const error = {
         response: { status: 401 },
         config: { url: '/api/auth/login' },
       };
 
-      if (
-        error.response &&
-        error.response.status === 401 &&
-        !error.config.url.includes('/auth/login')
-      ) {
-        localStorage.removeItem('token');
-        if (unauthorizedHandler) {
-          unauthorizedHandler();
-        }
-      }
+      const onRejected = mocks.responseHandlers[0].onRejected;
+      await expect(onRejected(error)).rejects.toBe(error);
 
-      // Token should still be present
       expect(localStorage.getItem('token')).toBe('some-token');
       expect(handler).not.toHaveBeenCalled();
     });
 
-    it('does not call handler when handler is not set', () => {
+    it('does not clear token or call handler for non-401 errors', async () => {
       localStorage.setItem('token', 'some-token');
+      const handler = vi.fn();
+      setUnauthorizedHandler(handler);
 
-      let unauthorizedHandler = null;
+      const error = {
+        response: { status: 500 },
+        config: { url: '/api/reports' },
+      };
 
+      await expect(mocks.responseHandlers[0].onRejected(error)).rejects.toBe(error);
+
+      expect(localStorage.getItem('token')).toBe('some-token');
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('does not throw when unauthorized handler is not set', async () => {
+      localStorage.setItem('token', 'some-token');
       const error = {
         response: { status: 401 },
         config: { url: '/api/reports' },
       };
 
-      // Should not throw even when no handler registered
-      expect(() => {
-        if (
-          error.response &&
-          error.response.status === 401 &&
-          !error.config.url.includes('/auth/login')
-        ) {
-          localStorage.removeItem('token');
-          if (unauthorizedHandler) {
-            unauthorizedHandler();
-          }
-        }
-      }).not.toThrow();
-
+      await expect(mocks.responseHandlers[0].onRejected(error)).rejects.toBe(error);
       expect(localStorage.getItem('token')).toBeNull();
+    });
+
+    it('passes successful responses through the onFulfilled handler', () => {
+      const response = { data: { ok: true } };
+      expect(mocks.responseHandlers[0].onFulfilled(response)).toBe(response);
     });
   });
 });

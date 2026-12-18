@@ -27,18 +27,10 @@ function createWorkflowRoutes(deps) {
   );
 
   // GET /workflow/reports/:id/history — owner (citizen), officer, or admin
-  router.get(
-    '/reports/:id/history',
-    deps.auth.requireAuth([]),
-    workflowController.getHistory
-  );
+  router.get('/reports/:id/history', deps.auth.requireAuth([]), workflowController.getHistory);
 
   // GET /workflow/queue — officer only
-  router.get(
-    '/queue',
-    deps.auth.requireAuth(['officer']),
-    workflowController.getQueue
-  );
+  router.get('/queue', deps.auth.requireAuth(['officer']), workflowController.getQueue);
 
   return router;
 }

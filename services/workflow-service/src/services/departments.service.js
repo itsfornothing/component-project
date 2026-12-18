@@ -4,14 +4,28 @@ const { z } = require('zod');
 const { HttpError } = require('@civic-link/service-kit');
 const departmentRepo = require('../repositories/department.repository');
 
+const departmentIdSchema = z.string().uuid();
+
+/**
+ * Validate a department ID path parameter and throw a 404 when malformed so
+ * Postgres never receives an invalid UUID (which would surface as a 500).
+ * @param {string} id
+ */
+function parseDepartmentId(id) {
+  if (!departmentIdSchema.safeParse(id).success) {
+    throw new HttpError(404, 'NOT_FOUND', 'Department not found');
+  }
+  return id;
+}
+
 const createDepartmentSchema = z.object({
   name: z.string().min(1, 'Name is required'),
-  description: z.string().optional(),
+  description: z.string().nullish(),
 });
 
 const updateDepartmentSchema = z.object({
   name: z.string().min(1).optional(),
-  description: z.string().optional(),
+  description: z.string().nullish(),
 });
 
 /**
@@ -59,6 +73,7 @@ async function createDepartment(pool, body) {
  */
 async function updateDepartment(pool, id, body) {
   const data = updateDepartmentSchema.parse(body);
+  id = parseDepartmentId(id);
 
   if (Object.keys(data).length === 0) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'At least one field must be provided');
@@ -94,6 +109,7 @@ async function updateDepartment(pool, id, body) {
  * @returns {Promise<void>}
  */
 async function deleteDepartment(pool, id) {
+  id = parseDepartmentId(id);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

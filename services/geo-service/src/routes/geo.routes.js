@@ -11,7 +11,11 @@ function createGeoRoutes(deps) {
   router.post('/validate', controller.validate);
 
   // GET /geo/nearby — any authenticated role
-  router.get('/nearby', deps.auth ? deps.auth.requireAuth([]) : (req, res, next) => next(), controller.nearby);
+  router.get(
+    '/nearby',
+    deps.auth ? deps.auth.requireAuth([]) : (req, res, next) => next(),
+    controller.nearby
+  );
 
   // GET /geo/reverse — public (no auth)
   router.get('/reverse', controller.reverse);

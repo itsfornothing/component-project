@@ -1,9 +1,12 @@
 'use strict';
 
-const { Writable } = require('stream');
 const PDFDocument = require('pdfkit');
 const ExcelJS = require('exceljs');
-const { getSummary, listReports, listReportsForExport } = require('../repositories/reportFacts.repository');
+const {
+  getSummary,
+  listReports,
+  listReportsForExport,
+} = require('../repositories/reportFacts.repository');
 
 const EXPORT_CAP = 10000;
 
@@ -24,14 +27,18 @@ function parsePagination(query) {
  * @param {Object} user - req.user { sub, role, departmentId }
  */
 function buildFilters(query, user) {
+  const isOfficer = user.role === 'officer';
+  const officerDepartmentId = user.departmentId || null;
   return {
     from: query.from || undefined,
     to: query.to || undefined,
     category: query.category || undefined,
     departmentId: query.departmentId || undefined,
     status: query.status || undefined,
-    // Officer role scope: force department restriction
-    forceDepartmentId: user.role === 'officer' ? user.departmentId || undefined : undefined,
+    // Officer role scope: force department restriction. An officer without a
+    // department claim in the JWT must match no rows rather than all rows.
+    forceDepartmentId: isOfficer ? officerDepartmentId || undefined : undefined,
+    denyAll: isOfficer && !officerDepartmentId,
   };
 }
 
@@ -78,11 +85,17 @@ function generatePdf(rows, query, res) {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'attachment; filename=export.pdf');
 
+    // Register listeners before piping/ending so the promise cannot miss events.
+    res.once('finish', resolve);
+    res.once('error', reject);
     doc.on('error', reject);
     doc.pipe(res);
 
     // Title
-    doc.fontSize(16).font('Helvetica-Bold').text('CivicLink — Analytics Export', { align: 'center' });
+    doc
+      .fontSize(16)
+      .font('Helvetica-Bold')
+      .text('CivicLink — Analytics Export', { align: 'center' });
     doc.moveDown(0.5);
 
     // Filters
@@ -94,7 +107,16 @@ function generatePdf(rows, query, res) {
 
     // Table header
     const colWidths = [80, 100, 80, 80, 90, 120, 90, 90];
-    const headers = ['Report ID', 'Category', 'Status', 'Dept', 'Created', 'Dept Name', 'Assigned', 'Resolved'];
+    const headers = [
+      'Report ID',
+      'Category',
+      'Status',
+      'Dept',
+      'Created',
+      'Dept Name',
+      'Assigned',
+      'Resolved',
+    ];
     const tableX = doc.page.margins.left;
     let tableY = doc.y;
 
@@ -139,8 +161,6 @@ function generatePdf(rows, query, res) {
     }
 
     doc.end();
-    res.on('finish', resolve);
-    res.on('error', reject);
   });
 }
 
@@ -198,7 +218,9 @@ async function generateXlsx(rows, res) {
 async function exportReports(pool, query, user, res) {
   const format = query.format;
   if (!format || !['pdf', 'xlsx'].includes(format)) {
-    return { error: { status: 400, code: 'INVALID_FORMAT', message: 'format must be pdf or xlsx' } };
+    return {
+      error: { status: 400, code: 'INVALID_FORMAT', message: 'format must be pdf or xlsx' },
+    };
   }
 
   const filters = buildFilters(query, user);

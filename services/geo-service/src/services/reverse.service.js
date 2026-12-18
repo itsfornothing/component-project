@@ -32,23 +32,23 @@ async function reverseGeocode(pool, nominatim, lat, lng) {
     return cached.rows[0].response.display_name;
   }
 
-  // On cache miss, call Nominatim (rate-limited)
+  // On cache miss, call Nominatim (rate-limited). The 2-second timeout starts
+  // when the request is actually dequeued, not while it waits in the queue.
   try {
     const url = `${nominatim.baseUrl}/reverse?format=json&lat=${lat}&lon=${lng}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2000);
 
-    let response;
-    try {
-      response = await limiter.schedule(() =>
-        fetch(url, {
+    const response = await limiter.schedule(async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2000);
+      try {
+        return await fetch(url, {
           headers: { 'User-Agent': nominatim.userAgent },
           signal: controller.signal,
-        })
-      );
-    } finally {
-      clearTimeout(timer);
-    }
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    });
 
     if (!response.ok) {
       // Non-2xx — fall back without caching
