@@ -1,0 +1,310 @@
+openapi: 3.0.3
+info:
+  title: Geo Service API
+  description: Coordinate validation and spatial query microservice for CivicLink
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:3003
+    description: Local development server
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      description: Returns service liveness status
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /geo/validate:
+    post:
+      summary: Validate coordinates
+      description: >
+        Validates latitude/longitude against allowed ranges [-90,90] and [-180,180]
+        and against the configured SERVICE_AREA_BBOX. Used by issue-service before
+        persisting a report.
+      operationId: validateCoordinates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateRequest'
+      responses:
+        '200':
+          description: Validation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidateResponse'
+        '400':
+          description: Malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error (missing or wrong type fields)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /geo/nearby:
+    get:
+      summary: Find reports near a point
+      description: >
+        Returns all report locations within the specified radius (in metres) of the
+        given lat/lng using PostGIS ST_DWithin on the geography column.
+      operationId: getNearby
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            example: 51.5074
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+            example: -0.1278
+        - name: radius
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: 0
+            maximum: 50000
+            example: 1000
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+            example: 100
+      responses:
+        '200':
+          description: List of nearby reports
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearbyResponse'
+        '401':
+          description: Missing or invalid authentication token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error on query parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /geo/reverse:
+    get:
+      summary: Reverse geocode coordinates
+      description: >
+        Returns a human-readable address for the given lat/lng. Results are cached
+        in geocode_cache keyed on rounded coordinates. On Nominatim failure returns
+        the coordinates formatted as a string.
+      operationId: reverseGeocode
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            example: 51.5074
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+            example: -0.1278
+      responses:
+        '200':
+          description: Address string (possibly a fallback coordinate string)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReverseResponse'
+        '422':
+          description: Validation error on query parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /geo/markers:
+    get:
+      summary: Get map markers
+      description: >
+        Returns lightweight marker data (reportId, latitude, longitude, status) for all
+        non-Rejected reports with a known location. Optionally filtered by bbox and category.
+        No PII is returned. Public endpoint (no JWT required).
+      operationId: getMarkers
+      parameters:
+        - name: bbox
+          in: query
+          required: false
+          description: 'Bounding box filter: minLng,minLat,maxLng,maxLat'
+          schema:
+            type: string
+            example: '-0.5,51.3,0.5,51.7'
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            example: Roads
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 500
+            maximum: 500
+            example: 500
+      responses:
+        '200':
+          description: List of map markers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarkersResponse'
+        '422':
+          description: Validation error on query parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ValidateRequest:
+      type: object
+      required:
+        - latitude
+        - longitude
+      properties:
+        latitude:
+          type: number
+          example: 51.5074
+        longitude:
+          type: number
+          example: -0.1278
+
+    ValidateResponse:
+      type: object
+      required:
+        - valid
+      properties:
+        valid:
+          type: boolean
+        reason:
+          type: string
+          example: coordinate out of range
+
+    NearbyResult:
+      type: object
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        latitude:
+          type: number
+        longitude:
+          type: number
+        addressText:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    NearbyResponse:
+      type: object
+      required:
+        - results
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/NearbyResult'
+
+    ReverseResponse:
+      type: object
+      required:
+        - address
+      properties:
+        address:
+          type: string
+          example: '10 Downing Street, Westminster, London'
+
+    Marker:
+      type: object
+      required:
+        - reportId
+        - latitude
+        - longitude
+        - status
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        latitude:
+          type: number
+        longitude:
+          type: number
+        status:
+          type: string
+          enum: [Submitted, Assigned, InProgress, Resolved, Rejected]
+
+    MarkersResponse:
+      type: object
+      required:
+        - markers
+      properties:
+        markers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Marker'
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
