@@ -32,13 +32,18 @@ function StatusBadge({ status }) {
 
 function HistoryTimeline({ history }) {
   if (!history || history.length === 0) {
-    return <p style={{ color: '#6B7280', fontSize: '0.875rem' }}>No status changes recorded yet.</p>;
+    return (
+      <p style={{ color: '#6B7280', fontSize: '0.875rem' }}>No status changes recorded yet.</p>
+    );
   }
 
   return (
     <ol style={{ listStyle: 'none', padding: 0, margin: 0, borderLeft: '2px solid #E5E7EB' }}>
       {history.map((entry) => (
-        <li key={entry.id} style={{ paddingLeft: '1rem', paddingBottom: '1rem', position: 'relative' }}>
+        <li
+          key={entry.id}
+          style={{ paddingLeft: '1rem', paddingBottom: '1rem', position: 'relative' }}
+        >
           <span
             style={{
               position: 'absolute',
@@ -88,15 +93,12 @@ export default function ReportDetailPage() {
     setNotFound(false);
     setError(null);
 
-    Promise.all([
-      api.get(`/api/reports/${id}`),
-      api.get(`/api/workflow/reports/${id}/history`),
-    ])
+    Promise.all([api.get(`/api/reports/${id}`), api.get(`/api/workflow/reports/${id}/history`)])
       .then(([reportRes, historyRes]) => {
         setReport(reportRes.data);
         const h = Array.isArray(historyRes.data)
           ? historyRes.data
-          : historyRes.data.history ?? [];
+          : (historyRes.data.history ?? []);
         setHistory(h);
       })
       .catch((err) => {
@@ -141,7 +143,14 @@ export default function ReportDetailPage() {
   return (
     <div style={{ padding: '1.5rem', maxWidth: '900px', margin: '0 auto' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          marginBottom: '1rem',
+        }}
+      >
         <h1 style={{ fontSize: '1.5rem', fontWeight: 700, margin: 0 }}>{report.title}</h1>
         <StatusBadge status={report.status} />
       </div>

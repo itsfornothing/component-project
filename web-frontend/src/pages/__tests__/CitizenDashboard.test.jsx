@@ -41,9 +41,27 @@ function renderDashboard() {
 }
 
 const sampleReports = [
-  { id: 'r1', title: 'Broken streetlight', category: 'Streetlight', status: 'Submitted', created_at: '2024-01-15T10:00:00Z' },
-  { id: 'r2', title: 'Pothole on Main St', category: 'Road Damage', status: 'InProgress', created_at: '2024-01-10T08:00:00Z' },
-  { id: 'r3', title: 'Missed rubbish', category: 'Waste Collection', status: 'Resolved', created_at: '2024-01-05T12:00:00Z' },
+  {
+    id: 'r1',
+    title: 'Broken streetlight',
+    category: 'Streetlight',
+    status: 'Submitted',
+    created_at: '2024-01-15T10:00:00Z',
+  },
+  {
+    id: 'r2',
+    title: 'Pothole on Main St',
+    category: 'Road Damage',
+    status: 'InProgress',
+    created_at: '2024-01-10T08:00:00Z',
+  },
+  {
+    id: 'r3',
+    title: 'Missed rubbish',
+    category: 'Waste Collection',
+    status: 'Resolved',
+    created_at: '2024-01-05T12:00:00Z',
+  },
 ];
 
 describe('CitizenDashboard', () => {
@@ -55,7 +73,10 @@ describe('CitizenDashboard', () => {
     api.get.mockResolvedValueOnce({ data: [] });
     renderDashboard();
     await waitFor(() => {
-      expect(api.get).toHaveBeenCalledWith('/api/reports', expect.objectContaining({ params: expect.objectContaining({ page: 1 }) }));
+      expect(api.get).toHaveBeenCalledWith(
+        '/api/reports',
+        expect.objectContaining({ params: expect.objectContaining({ page: 1 }) })
+      );
     });
   });
 

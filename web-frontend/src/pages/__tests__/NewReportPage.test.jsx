@@ -87,10 +87,15 @@ function simulateMapClick(lat, lng) {
 }
 
 describe('NewReportPage', () => {
+  let user;
+
   beforeEach(() => {
     _clickHandler = null;
     vi.clearAllMocks();
-    vi.useFakeTimers();
+    // shouldAdvanceTime keeps waitFor's real-timer polling alive while still
+    // allowing deterministic manual advancement of the 500 ms debounce timer.
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 10 });
+    user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     // Default: categories load OK, reverse geocode returns an address
     api.get.mockImplementation((url) => {
       if (url === '/api/categories') {
@@ -265,9 +270,9 @@ describe('NewReportPage', () => {
       simulateMapClick(51.5, -0.1);
       act(() => vi.advanceTimersByTime(500));
 
-      await userEvent.type(screen.getByLabelText(/title/i), 'Test Report');
-      await userEvent.type(screen.getByLabelText(/description/i), 'Some description text');
-      await userEvent.selectOptions(screen.getByLabelText(/category/i), '1');
+      await user.type(screen.getByLabelText(/title/i), 'Test Report');
+      await user.type(screen.getByLabelText(/description/i), 'Some description text');
+      await user.selectOptions(screen.getByLabelText(/category/i), '1');
     }
 
     it('posts to /api/reports as multipart/form-data with correct field names', async () => {
@@ -276,7 +281,7 @@ describe('NewReportPage', () => {
       renderPage();
       await fillAndSubmit();
 
-      await userEvent.click(screen.getByRole('button', { name: /submit report/i }));
+      await user.click(screen.getByRole('button', { name: /submit report/i }));
 
       await waitFor(() => {
         expect(api.post).toHaveBeenCalledOnce();
@@ -300,9 +305,9 @@ describe('NewReportPage', () => {
 
       const file = new File(['fake-image'], 'test.jpg', { type: 'image/jpeg' });
       const photoInput = screen.getByLabelText(/photo/i);
-      await userEvent.upload(photoInput, file);
+      await user.upload(photoInput, file);
 
-      await userEvent.click(screen.getByRole('button', { name: /submit report/i }));
+      await user.click(screen.getByRole('button', { name: /submit report/i }));
 
       await waitFor(() => {
         const [, body] = api.post.mock.calls[0];
@@ -316,7 +321,7 @@ describe('NewReportPage', () => {
       renderPage();
       await fillAndSubmit();
 
-      await userEvent.click(screen.getByRole('button', { name: /submit report/i }));
+      await user.click(screen.getByRole('button', { name: /submit report/i }));
 
       await waitFor(() => {
         const [, body] = api.post.mock.calls[0];
@@ -330,10 +335,10 @@ describe('NewReportPage', () => {
         expect(screen.getByRole('option', { name: 'Road Damage' })).toBeInTheDocument()
       );
 
-      await userEvent.type(screen.getByLabelText(/title/i), 'No Location Report');
-      await userEvent.type(screen.getByLabelText(/description/i), 'No location');
-      await userEvent.selectOptions(screen.getByLabelText(/category/i), '1');
-      await userEvent.click(screen.getByRole('button', { name: /submit report/i }));
+      await user.type(screen.getByLabelText(/title/i), 'No Location Report');
+      await user.type(screen.getByLabelText(/description/i), 'No location');
+      await user.selectOptions(screen.getByLabelText(/category/i), '1');
+      await user.click(screen.getByRole('button', { name: /submit report/i }));
 
       await waitFor(() => {
         expect(screen.getByRole('alert')).toBeInTheDocument();
@@ -352,10 +357,10 @@ describe('NewReportPage', () => {
       );
       simulateMapClick(51.5, -0.1);
       act(() => vi.advanceTimersByTime(500));
-      await userEvent.type(screen.getByLabelText(/title/i), 'Title');
-      await userEvent.type(screen.getByLabelText(/description/i), 'Desc');
-      await userEvent.selectOptions(screen.getByLabelText(/category/i), '1');
-      await userEvent.click(screen.getByRole('button', { name: /submit report/i }));
+      await user.type(screen.getByLabelText(/title/i), 'Title');
+      await user.type(screen.getByLabelText(/description/i), 'Desc');
+      await user.selectOptions(screen.getByLabelText(/category/i), '1');
+      await user.click(screen.getByRole('button', { name: /submit report/i }));
     }
 
     it('shows 422 error message for invalid location', async () => {

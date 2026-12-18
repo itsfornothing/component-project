@@ -8,10 +8,10 @@ const DEFAULT_CENTER = [51.505, -0.09];
 const DEFAULT_ZOOM = 5;
 
 /**
- * Inner component that listens for map click events and updates the selected position.
- * Also handles the debounced reverse-geocode call when the marker is dragged/moved.
+ * Rendered inside MapContainer. Calls useMapEvents directly so the mock
+ * in tests can capture the handlers via the module-level variable.
  */
-function MapClickHandler({ onLocationSelect }) {
+function MapInteraction({ onLocationSelect }) {
   useMapEvents({
     click(e) {
       const { lat, lng } = e.latlng;
@@ -35,7 +35,6 @@ export default function NewReportPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
-  // Debounce timer ref for reverse geocode
   const reverseDebounceRef = useRef(null);
 
   // Load categories on mount
@@ -43,46 +42,39 @@ export default function NewReportPage() {
     api
       .get('/api/categories')
       .then((res) => {
-        const list = Array.isArray(res.data) ? res.data : res.data.categories ?? [];
+        const list = Array.isArray(res.data) ? res.data : (res.data.categories ?? []);
         setCategories(list);
       })
-      .catch(() => {
-        // Non-fatal: form still usable without category list
-      });
+      .catch(() => {});
   }, []);
 
-  // Called when map is clicked — sets marker and triggers debounced reverse geocode
-  const handleLocationSelect = useCallback(
-    (newLat, newLng) => {
-      setLat(newLat);
-      setLng(newLng);
+  const handleLocationSelect = useCallback((newLat, newLng) => {
+    setLat(newLat);
+    setLng(newLng);
 
-      // Clear any pending reverse-geocode call
-      if (reverseDebounceRef.current) {
-        clearTimeout(reverseDebounceRef.current);
-      }
+    if (reverseDebounceRef.current) {
+      clearTimeout(reverseDebounceRef.current);
+    }
 
-      // Schedule the reverse-geocode call after 500 ms
-      reverseDebounceRef.current = setTimeout(() => {
-        api
-          .get('/api/geo/reverse', { params: { lat: newLat, lng: newLng } })
-          .then((res) => {
-            setAddressText(typeof res.data === 'string' ? res.data : res.data.address ?? `${newLat}, ${newLng}`);
-          })
-          .catch(() => {
-            setAddressText(`${newLat}, ${newLng}`);
-          });
-      }, 500);
-    },
-    []
-  );
+    reverseDebounceRef.current = setTimeout(() => {
+      api
+        .get('/api/geo/reverse', { params: { lat: newLat, lng: newLng } })
+        .then((res) => {
+          setAddressText(
+            typeof res.data === 'string'
+              ? res.data
+              : (res.data.address ?? `${newLat}, ${newLng}`)
+          );
+        })
+        .catch(() => {
+          setAddressText(`${newLat}, ${newLng}`);
+        });
+    }, 500);
+  }, []);
 
-  // Cleanup debounce timer on unmount
   useEffect(() => {
     return () => {
-      if (reverseDebounceRef.current) {
-        clearTimeout(reverseDebounceRef.current);
-      }
+      if (reverseDebounceRef.current) clearTimeout(reverseDebounceRef.current);
     };
   }, []);
 
@@ -131,7 +123,6 @@ export default function NewReportPage() {
       <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '1.5rem' }}>Submit a Report</h1>
 
       <form onSubmit={handleSubmit}>
-        {/* Title */}
         <div style={{ marginBottom: '1rem' }}>
           <label htmlFor="title" style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}>
             Title
@@ -146,7 +137,6 @@ export default function NewReportPage() {
           />
         </div>
 
-        {/* Description */}
         <div style={{ marginBottom: '1rem' }}>
           <label htmlFor="description" style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}>
             Description
@@ -161,7 +151,6 @@ export default function NewReportPage() {
           />
         </div>
 
-        {/* Category */}
         <div style={{ marginBottom: '1rem' }}>
           <label htmlFor="category" style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}>
             Category
@@ -182,7 +171,6 @@ export default function NewReportPage() {
           </select>
         </div>
 
-        {/* Map — click to set location */}
         <div style={{ marginBottom: '1rem' }}>
           <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>
             Location <span style={{ fontWeight: 400, color: '#6B7280' }}>(click the map to set)</span>
@@ -197,7 +185,7 @@ export default function NewReportPage() {
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
               />
-              <MapClickHandler onLocationSelect={handleLocationSelect} />
+              <MapInteraction onLocationSelect={handleLocationSelect} />
               {lat !== null && lng !== null && (
                 <Marker position={[lat, lng]} />
               )}
@@ -211,7 +199,6 @@ export default function NewReportPage() {
             </p>
           )}
 
-          {/* Hidden inputs so tests can inspect and so form can be submitted */}
           <input
             type="hidden"
             name="latitude"
@@ -230,7 +217,6 @@ export default function NewReportPage() {
           />
         </div>
 
-        {/* Photo upload (optional) */}
         <div style={{ marginBottom: '1rem' }}>
           <label htmlFor="photo" style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}>
             Photo <span style={{ fontWeight: 400, color: '#6B7280' }}>(optional)</span>
@@ -245,7 +231,6 @@ export default function NewReportPage() {
           />
         </div>
 
-        {/* Error message */}
         {error && (
           <p role="alert" style={{ color: '#9F1239', marginBottom: '1rem' }}>
             {error}

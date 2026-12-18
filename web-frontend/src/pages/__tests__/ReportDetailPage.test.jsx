@@ -89,7 +89,8 @@ describe('ReportDetailPage', () => {
     beforeEach(() => {
       api.get.mockImplementation((url) => {
         if (url === '/api/reports/report-123') return Promise.resolve({ data: sampleReport });
-        if (url === '/api/workflow/reports/report-123/history') return Promise.resolve({ data: sampleHistory });
+        if (url === '/api/workflow/reports/report-123/history')
+          return Promise.resolve({ data: sampleHistory });
         return Promise.reject(new Error(`Unexpected GET ${url}`));
       });
     });
@@ -119,8 +120,12 @@ describe('ReportDetailPage', () => {
     it('renders a status badge using statusLabel', async () => {
       renderPage();
       await waitFor(() => {
-        expect(screen.getByText('Assigned')).toBeInTheDocument();
+        expect(screen.getByText('Large pothole near school')).toBeInTheDocument();
       });
+      // Both the header badge and the timeline entry show the Assigned label
+      const badges = screen.getAllByText('Assigned');
+      expect(badges.length).toBeGreaterThanOrEqual(2);
+      expect(badges[0]).toHaveStyle({ borderRadius: '9999px' });
     });
 
     it('renders the status timeline section', async () => {
@@ -143,7 +148,8 @@ describe('ReportDetailPage', () => {
     it('shows "no status changes" message when history is empty', async () => {
       api.get.mockImplementation((url) => {
         if (url === '/api/reports/report-123') return Promise.resolve({ data: sampleReport });
-        if (url === '/api/workflow/reports/report-123/history') return Promise.resolve({ data: [] });
+        if (url === '/api/workflow/reports/report-123/history')
+          return Promise.resolve({ data: [] });
         return Promise.reject(new Error(`Unexpected ${url}`));
       });
       renderPage();
@@ -213,7 +219,8 @@ describe('ReportDetailPage', () => {
       const reportWithPhoto = { ...sampleReport, photo_path: '/uploads/r123/original.jpg' };
       api.get.mockImplementation((url) => {
         if (url === '/api/reports/report-123') return Promise.resolve({ data: reportWithPhoto });
-        if (url === '/api/workflow/reports/report-123/history') return Promise.resolve({ data: [] });
+        if (url === '/api/workflow/reports/report-123/history')
+          return Promise.resolve({ data: [] });
         return Promise.reject(new Error(`Unexpected ${url}`));
       });
       renderPage();
@@ -225,7 +232,8 @@ describe('ReportDetailPage', () => {
     it('does not render a photo section when photo_path is null', async () => {
       api.get.mockImplementation((url) => {
         if (url === '/api/reports/report-123') return Promise.resolve({ data: sampleReport });
-        if (url === '/api/workflow/reports/report-123/history') return Promise.resolve({ data: [] });
+        if (url === '/api/workflow/reports/report-123/history')
+          return Promise.resolve({ data: [] });
         return Promise.reject(new Error(`Unexpected ${url}`));
       });
       renderPage();

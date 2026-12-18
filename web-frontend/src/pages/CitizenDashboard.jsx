@@ -45,7 +45,7 @@ export default function CitizenDashboard() {
       .get('/api/reports', { params: { page, limit: LIMIT } })
       .then((res) => {
         const data = res.data;
-        const list = Array.isArray(data) ? data : data.reports ?? [];
+        const list = Array.isArray(data) ? data : (data.reports ?? []);
         setReports(list);
         setHasMore(list.length === LIMIT);
       })
@@ -55,7 +55,14 @@ export default function CitizenDashboard() {
 
   return (
     <div style={{ padding: '1.5rem', maxWidth: '900px', margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '1.5rem',
+        }}
+      >
         <h1 style={{ fontSize: '1.5rem', fontWeight: 700 }}>My Reports</h1>
         <Link
           to="/reports/new"
@@ -83,7 +90,16 @@ export default function CitizenDashboard() {
       ) : reports.length === 0 ? (
         <p style={{ color: '#6B7280' }}>No reports yet. Submit your first one!</p>
       ) : (
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+        <ul
+          style={{
+            listStyle: 'none',
+            padding: 0,
+            margin: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.75rem',
+          }}
+        >
           {reports.map((report) => (
             <li
               key={report.id}
@@ -94,11 +110,22 @@ export default function CitizenDashboard() {
                 backgroundColor: '#fff',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                }}
+              >
                 <div>
                   <Link
                     to={`/reports/${report.id}`}
-                    style={{ fontWeight: 600, color: '#111827', textDecoration: 'none', fontSize: '1rem' }}
+                    style={{
+                      fontWeight: 600,
+                      color: '#111827',
+                      textDecoration: 'none',
+                      fontSize: '1rem',
+                    }}
                   >
                     {report.title}
                   </Link>
@@ -115,19 +142,35 @@ export default function CitizenDashboard() {
 
       {/* Pagination */}
       {!loading && (reports.length > 0 || page > 1) && (
-        <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem', justifyContent: 'center' }}>
+        <div
+          style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem', justifyContent: 'center' }}
+        >
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page === 1}
-            style={{ padding: '0.4rem 1rem', borderRadius: '0.4rem', border: '1px solid #D1D5DB', cursor: page === 1 ? 'default' : 'pointer', opacity: page === 1 ? 0.5 : 1 }}
+            style={{
+              padding: '0.4rem 1rem',
+              borderRadius: '0.4rem',
+              border: '1px solid #D1D5DB',
+              cursor: page === 1 ? 'default' : 'pointer',
+              opacity: page === 1 ? 0.5 : 1,
+            }}
           >
             Previous
           </button>
-          <span style={{ lineHeight: '2rem', fontSize: '0.875rem', color: '#6B7280' }}>Page {page}</span>
+          <span style={{ lineHeight: '2rem', fontSize: '0.875rem', color: '#6B7280' }}>
+            Page {page}
+          </span>
           <button
             onClick={() => setPage((p) => p + 1)}
             disabled={!hasMore}
-            style={{ padding: '0.4rem 1rem', borderRadius: '0.4rem', border: '1px solid #D1D5DB', cursor: !hasMore ? 'default' : 'pointer', opacity: !hasMore ? 0.5 : 1 }}
+            style={{
+              padding: '0.4rem 1rem',
+              borderRadius: '0.4rem',
+              border: '1px solid #D1D5DB',
+              cursor: !hasMore ? 'default' : 'pointer',
+              opacity: !hasMore ? 0.5 : 1,
+            }}
           >
             Next
           </button>
