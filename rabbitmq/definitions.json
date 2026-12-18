@@ -1,0 +1,383 @@
+{
+  "rabbit_version": "3.13.0",
+  "rabbitmq_version": "3.13.0",
+  "users": [],
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
+  "permissions": [],
+  "parameters": [],
+  "global_parameters": [],
+  "policies": [],
+  "exchanges": [
+    {
+      "name": "civiclink.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "civiclink.dlx",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "workflow-service.report.submitted",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "workflow-service.dlq"
+      }
+    },
+    {
+      "name": "workflow-service.user.registered",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "workflow-service.dlq"
+      }
+    },
+    {
+      "name": "workflow-service.user.updated",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "workflow-service.dlq"
+      }
+    },
+    {
+      "name": "notification-service.report.submitted",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "notification-service.dlq"
+      }
+    },
+    {
+      "name": "notification-service.report.assigned",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "notification-service.dlq"
+      }
+    },
+    {
+      "name": "notification-service.report.status_changed",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "notification-service.dlq"
+      }
+    },
+    {
+      "name": "notification-service.user.registered",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "notification-service.dlq"
+      }
+    },
+    {
+      "name": "notification-service.user.updated",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "notification-service.dlq"
+      }
+    },
+    {
+      "name": "analytics-service.report.submitted",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "analytics-service.dlq"
+      }
+    },
+    {
+      "name": "analytics-service.report.assigned",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "analytics-service.dlq"
+      }
+    },
+    {
+      "name": "analytics-service.report.status_changed",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "analytics-service.dlq"
+      }
+    },
+    {
+      "name": "geo-service.report.submitted",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "geo-service.dlq"
+      }
+    },
+    {
+      "name": "geo-service.report.status_changed",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "geo-service.dlq"
+      }
+    },
+    {
+      "name": "issue-service.report.assigned",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "issue-service.dlq"
+      }
+    },
+    {
+      "name": "issue-service.report.status_changed",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "civiclink.dlx",
+        "x-dead-letter-routing-key": "issue-service.dlq"
+      }
+    },
+    {
+      "name": "workflow-service.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "notification-service.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "analytics-service.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "geo-service.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "issue-service.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "workflow-service.report.submitted",
+      "destination_type": "queue",
+      "routing_key": "report.submitted",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "workflow-service.user.registered",
+      "destination_type": "queue",
+      "routing_key": "user.registered",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "workflow-service.user.updated",
+      "destination_type": "queue",
+      "routing_key": "user.updated",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "notification-service.report.submitted",
+      "destination_type": "queue",
+      "routing_key": "report.submitted",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "notification-service.report.assigned",
+      "destination_type": "queue",
+      "routing_key": "report.assigned",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "notification-service.report.status_changed",
+      "destination_type": "queue",
+      "routing_key": "report.status_changed",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "notification-service.user.registered",
+      "destination_type": "queue",
+      "routing_key": "user.registered",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "notification-service.user.updated",
+      "destination_type": "queue",
+      "routing_key": "user.updated",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "analytics-service.report.submitted",
+      "destination_type": "queue",
+      "routing_key": "report.submitted",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "analytics-service.report.assigned",
+      "destination_type": "queue",
+      "routing_key": "report.assigned",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "analytics-service.report.status_changed",
+      "destination_type": "queue",
+      "routing_key": "report.status_changed",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "geo-service.report.submitted",
+      "destination_type": "queue",
+      "routing_key": "report.submitted",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "geo-service.report.status_changed",
+      "destination_type": "queue",
+      "routing_key": "report.status_changed",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "issue-service.report.assigned",
+      "destination_type": "queue",
+      "routing_key": "report.assigned",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.events",
+      "vhost": "/",
+      "destination": "issue-service.report.status_changed",
+      "destination_type": "queue",
+      "routing_key": "report.status_changed",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.dlx",
+      "vhost": "/",
+      "destination": "workflow-service.dlq",
+      "destination_type": "queue",
+      "routing_key": "workflow-service.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.dlx",
+      "vhost": "/",
+      "destination": "notification-service.dlq",
+      "destination_type": "queue",
+      "routing_key": "notification-service.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.dlx",
+      "vhost": "/",
+      "destination": "analytics-service.dlq",
+      "destination_type": "queue",
+      "routing_key": "analytics-service.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.dlx",
+      "vhost": "/",
+      "destination": "geo-service.dlq",
+      "destination_type": "queue",
+      "routing_key": "geo-service.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "civiclink.dlx",
+      "vhost": "/",
+      "destination": "issue-service.dlq",
+      "destination_type": "queue",
+      "routing_key": "issue-service.dlq",
+      "arguments": {}
+    }
+  ]
+}

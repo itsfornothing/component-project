@@ -1,0 +1,17 @@
+node_modules
+dist
+coverage
+*.pem
+.kiro
+CivicLink SRS and Agent Build Spec.md
+TASK-*.md
+DOCKER-TEST-INSTRUCTIONS.md
+docs/TASK-4-DETAILS.md
+services/auth-service/TASK-*.md
+services/auth-service/README.md
+libs/auth-middleware/manual-test.js
+libs/auth-middleware/verify-implementation.js
+services/auth-service/manual-test-task6.js
+services/auth-service/verify-idempotency.js
+services/auth-service/verify-task7.js
+package-lock.json
