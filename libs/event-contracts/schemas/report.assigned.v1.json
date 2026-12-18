@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "report.assigned.v1",
+  "type": "object",
+  "required": ["reportId", "citizenId", "departmentId", "departmentName", "assignedBy"],
+  "properties": {
+    "reportId": {
+      "type": "string"
+    },
+    "citizenId": {
+      "type": "string"
+    },
+    "departmentId": {
+      "type": "string"
+    },
+    "departmentName": {
+      "type": "string"
+    },
+    "officerId": {
+      "type": ["string", "null"]
+    },
+    "assignedBy": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}

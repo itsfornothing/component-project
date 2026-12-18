@@ -1,0 +1,24 @@
+{
+  "name": "civic-link",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "libs/*",
+    "services/*",
+    "web-frontend"
+  ],
+  "scripts": {
+    "lint": "eslint . && prettier --check .",
+    "test": "npm run lint && npm test --workspaces --if-present",
+    "test:integration": "cd tests/integration && npm install && npm test",
+    "test:e2e": "cd tests/e2e && npm install && npm test",
+    "seed:load": "docker compose --profile tools run --rm load-tools node scripts/seed.js",
+    "load:check": "docker compose --profile tools run --rm load-tools node scripts/load-check.js"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.0",
+    "eslint-config-prettier": "^9.1.0",
+    "eslint-plugin-n": "^16.6.2",
+    "prettier": "^3.2.5"
+  }
+}

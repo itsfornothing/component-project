@@ -1,0 +1,369 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "0. Repository scaffold": [
+      {
+        "executionId": "5cee9439-8677-4604-b7ad-6390c38bbc24",
+        "chatSessionId": "sess_14b81851-543c-426c-89b7-39a5d21fb244",
+        "timestamp": 1797428910825
+      },
+      {
+        "executionId": "6e3ca1d3-173f-4e2c-8968-d4fea4d3b2c2",
+        "chatSessionId": "sess_14b81851-543c-426c-89b7-39a5d21fb244",
+        "timestamp": 1797431801168
+      },
+      {
+        "executionId": "7ebfdfb5-50b8-4611-85b2-c3d775fef854",
+        "chatSessionId": "sess_14b81851-543c-426c-89b7-39a5d21fb244",
+        "timestamp": 1797431889764
+      },
+      {
+        "executionId": "7ebfdfb5-50b8-4611-85b2-c3d775fef854",
+        "chatSessionId": "sess_14b81851-543c-426c-89b7-39a5d21fb244",
+        "timestamp": 1797432580495
+      }
+    ],
+    "1. `libs/service-kit`": [
+      {
+        "executionId": "fae85c5e-d4df-4c48-9a40-78d7326f6ec6",
+        "chatSessionId": "sess_c2ed5ecd-938c-4237-b493-b2df85863c54",
+        "timestamp": 1797432619365
+      },
+      {
+        "executionId": "a6dd3c36-a6c7-453e-ba84-318672c83a74",
+        "chatSessionId": "sess_c2ed5ecd-938c-4237-b493-b2df85863c54",
+        "timestamp": 1797503041098
+      },
+      {
+        "executionId": "f48f5e01-e0b4-4b45-9cfe-92f0a96c9588",
+        "chatSessionId": "sess_c2ed5ecd-938c-4237-b493-b2df85863c54",
+        "timestamp": 1797507896140
+      },
+      {
+        "executionId": "9be20f55-25fd-4057-97b2-1e9f141fe1c6",
+        "chatSessionId": "sess_c2ed5ecd-938c-4237-b493-b2df85863c54",
+        "timestamp": 1797509230289
+      },
+      {
+        "executionId": "9be20f55-25fd-4057-97b2-1e9f141fe1c6",
+        "chatSessionId": "sess_c2ed5ecd-938c-4237-b493-b2df85863c54",
+        "timestamp": 1797509965777
+      }
+    ],
+    "2. `libs/event-contracts`": [
+      {
+        "executionId": "1de96f90-f4f0-4715-96d7-84f20d773dbe",
+        "chatSessionId": "sess_f4275fa2-76a8-46fb-8481-f319078abaea",
+        "timestamp": 1797510038505
+      },
+      {
+        "executionId": "9dde3290-8fb1-42f4-8444-bc3c11a36eab",
+        "chatSessionId": "sess_f4275fa2-76a8-46fb-8481-f319078abaea",
+        "timestamp": 1797510787067
+      },
+      {
+        "executionId": "9dde3290-8fb1-42f4-8444-bc3c11a36eab",
+        "chatSessionId": "sess_f4275fa2-76a8-46fb-8481-f319078abaea",
+        "timestamp": 1797511580915
+      }
+    ],
+    "3. `libs/auth-middleware`": [
+      {
+        "executionId": "1e4d4c89-8417-4233-b6f0-32a603019764",
+        "chatSessionId": "sess_4f6dc8cb-6852-442c-8892-921d85d1da7f",
+        "timestamp": 1797511629109
+      },
+      {
+        "executionId": "a47cdb90-9824-4054-8950-0fe536498b85",
+        "chatSessionId": "sess_4f6dc8cb-6852-442c-8892-921d85d1da7f",
+        "timestamp": 1797513137549
+      },
+      {
+        "executionId": "4c1021c9-21b8-45be-b358-edf1f7364994",
+        "chatSessionId": "sess_4f6dc8cb-6852-442c-8892-921d85d1da7f",
+        "timestamp": 1797514097601
+      }
+    ],
+    "4. Postgres, RabbitMQ, and skeleton Compose": [
+      {
+        "executionId": "bddef222-361b-4adb-a1b8-02492b4c425f",
+        "chatSessionId": "sess_1bf7fd03-0ad0-48f9-9520-b6d19c600ed2",
+        "timestamp": 1797514203714
+      },
+      {
+        "executionId": "bddef222-361b-4adb-a1b8-02492b4c425f",
+        "chatSessionId": "sess_1bf7fd03-0ad0-48f9-9520-b6d19c600ed2",
+        "timestamp": 1797515126177
+      }
+    ],
+    "5. `auth-service` — data layer, keys, image": [
+      {
+        "executionId": "cddf7c8f-3a35-4e30-930f-45f7ac9c4ac7",
+        "chatSessionId": "sess_d5dcfc6a-fda7-4de6-aac6-77df09e242bf",
+        "timestamp": 1797515157873
+      },
+      {
+        "executionId": "cddf7c8f-3a35-4e30-930f-45f7ac9c4ac7",
+        "chatSessionId": "sess_d5dcfc6a-fda7-4de6-aac6-77df09e242bf",
+        "timestamp": 1797515777160
+      }
+    ],
+    "6. `auth-service` — register, login, JWKS, me": [
+      {
+        "executionId": "6f079704-7cee-46e2-871b-46bc155ce425",
+        "chatSessionId": "sess_500fb60d-e4f3-463f-9d0e-c32544ec9eeb",
+        "timestamp": 1797515824848
+      },
+      {
+        "executionId": "6f079704-7cee-46e2-871b-46bc155ce425",
+        "chatSessionId": "sess_500fb60d-e4f3-463f-9d0e-c32544ec9eeb",
+        "timestamp": 1797517039004
+      }
+    ],
+    "7. `auth-service` — admin user management and OpenAPI": [
+      {
+        "executionId": "e9e1bc77-42ca-4d2b-b8d3-905d814ba3b3",
+        "chatSessionId": "sess_e4659857-e302-4fbc-8d77-f0cb8f6744f6",
+        "timestamp": 1797517115899
+      },
+      {
+        "executionId": "f12bb372-a7a4-4e4e-b4b5-c31203229cc1",
+        "chatSessionId": "sess_e4659857-e302-4fbc-8d77-f0cb8f6744f6",
+        "timestamp": 1797517910153
+      },
+      {
+        "executionId": "33cc60c4-afe0-43c0-b94d-a449a97c1360",
+        "chatSessionId": "sess_e4659857-e302-4fbc-8d77-f0cb8f6744f6",
+        "timestamp": 1797519143859
+      },
+      {
+        "executionId": "e4a414b8-cba3-412c-ab99-6ad9eb0bfc70",
+        "chatSessionId": "sess_e4659857-e302-4fbc-8d77-f0cb8f6744f6",
+        "timestamp": 1797519534813
+      },
+      {
+        "executionId": "0a5b1523-aee4-4229-873b-6f660781a0aa",
+        "chatSessionId": "sess_e4659857-e302-4fbc-8d77-f0cb8f6744f6",
+        "timestamp": 1797520122138
+      },
+      {
+        "executionId": "1bc3699e-a4e7-46c5-86db-645ba59762f7",
+        "chatSessionId": "sess_e4659857-e302-4fbc-8d77-f0cb8f6744f6",
+        "timestamp": 1797523503168
+      }
+    ],
+    "8. `issue-service` — data layer and photo pipeline": [
+      {
+        "executionId": "b7badd59-49bf-4ebf-b482-623be7b661ca",
+        "chatSessionId": "sess_c8baa2f7-ffa9-46f5-b832-97a4b7ef493e",
+        "timestamp": 1797523728912
+      },
+      {
+        "executionId": "f14c0bf2-ebd5-4dcf-8088-419f7986cb37",
+        "chatSessionId": "sess_c8baa2f7-ffa9-46f5-b832-97a4b7ef493e",
+        "timestamp": 1797524356846
+      },
+      {
+        "executionId": "3cac2bec-ee94-48bd-9755-4d49927b1ac5",
+        "chatSessionId": "sess_c8baa2f7-ffa9-46f5-b832-97a4b7ef493e",
+        "timestamp": 1797525430957
+      },
+      {
+        "executionId": "3cac2bec-ee94-48bd-9755-4d49927b1ac5",
+        "chatSessionId": "sess_c8baa2f7-ffa9-46f5-b832-97a4b7ef493e",
+        "timestamp": 1797526282040
+      }
+    ],
+    "9. `issue-service` — endpoints and consumers": [
+      {
+        "executionId": "0e972343-6ed3-4942-bf39-337298503f22",
+        "chatSessionId": "sess_e36f9cc6-58c6-4b69-b169-dcce325e5b7e",
+        "timestamp": 1797526667311
+      },
+      {
+        "executionId": "af43337b-41ec-44d4-88c2-ceeaa6320196",
+        "chatSessionId": "sess_e36f9cc6-58c6-4b69-b169-dcce325e5b7e",
+        "timestamp": 1797530588645
+      }
+    ],
+    "10. `geo-service` — data layer and coordinate validation": [
+      {
+        "executionId": "d497b967-25a0-4e3a-8c73-85cb6b96e159",
+        "chatSessionId": "sess_5b0a2705-4f67-4c29-970e-00b8a5677fc2",
+        "timestamp": 1797530706411
+      },
+      {
+        "executionId": "d497b967-25a0-4e3a-8c73-85cb6b96e159",
+        "chatSessionId": "sess_5b0a2705-4f67-4c29-970e-00b8a5677fc2",
+        "timestamp": 1797532290840
+      }
+    ],
+    "11. `geo-service` — spatial queries, reverse geocoding, and consumers": [
+      {
+        "executionId": "dd249c02-1192-40ff-a143-d5204eea6043",
+        "chatSessionId": "sess_bc0f149b-e389-45a2-86f5-a2aa2087e1fe",
+        "timestamp": 1797532721217
+      },
+      {
+        "executionId": "dd249c02-1192-40ff-a143-d5204eea6043",
+        "chatSessionId": "sess_bc0f149b-e389-45a2-86f5-a2aa2087e1fe",
+        "timestamp": 1797533977708
+      }
+    ],
+    "12. `workflow-service` — data layer, departments, officer cache": [
+      {
+        "executionId": "91686100-d8ae-43e3-bbaa-c22127e8b34b",
+        "chatSessionId": "sess_2c558a1f-bc13-4e81-8fdf-9b4735cc992d",
+        "timestamp": 1797534197314
+      },
+      {
+        "executionId": "91686100-d8ae-43e3-bbaa-c22127e8b34b",
+        "chatSessionId": "sess_2c558a1f-bc13-4e81-8fdf-9b4735cc992d",
+        "timestamp": 1797535511336
+      }
+    ],
+    "13. `workflow-service` — assignment, status machine, history, and queue": [
+      {
+        "executionId": "a8fb5fe4-f90e-407b-9761-0a9982f684f3",
+        "chatSessionId": "sess_71d4cf06-a124-402c-a121-8e3837720d53",
+        "timestamp": 1797535743835
+      },
+      {
+        "executionId": "a8fb5fe4-f90e-407b-9761-0a9982f684f3",
+        "chatSessionId": "sess_71d4cf06-a124-402c-a121-8e3837720d53",
+        "timestamp": 1797537746403
+      }
+    ],
+    "14. `notification-service` — data layer and user contacts": [
+      {
+        "executionId": "5b79538d-2f63-4dcb-ac5f-19bfb132db4f",
+        "chatSessionId": "sess_9f54623f-7057-4d7d-b9bd-ad4b57800b29",
+        "timestamp": 1797537809025
+      },
+      {
+        "executionId": "9c7e8297-12bb-4ac1-a27e-44864b3a2f73",
+        "chatSessionId": "sess_9f54623f-7057-4d7d-b9bd-ad4b57800b29",
+        "timestamp": 1797538826926
+      },
+      {
+        "executionId": "9c7e8297-12bb-4ac1-a27e-44864b3a2f73",
+        "chatSessionId": "sess_9f54623f-7057-4d7d-b9bd-ad4b57800b29",
+        "timestamp": 1797539518829
+      }
+    ],
+    "15. `notification-service` — event consumers, delivery, and API": [
+      {
+        "executionId": "826d0c63-4d45-4822-ab86-2b3bb819ae09",
+        "chatSessionId": "sess_1b5c2892-7f6a-4287-a410-a508172119f9",
+        "timestamp": 1797539693177
+      },
+      {
+        "executionId": "826d0c63-4d45-4822-ab86-2b3bb819ae09",
+        "chatSessionId": "sess_1b5c2892-7f6a-4287-a410-a508172119f9",
+        "timestamp": 1797541131455
+      }
+    ],
+    "16. `analytics-service` — data layer and event consumers": [
+      {
+        "executionId": "c4331395-425f-4cb9-9643-0a2ae77d91a5",
+        "chatSessionId": "sess_84d7ca45-1281-413b-b7de-ba4735feb142",
+        "timestamp": 1797541233165
+      },
+      {
+        "executionId": "c4331395-425f-4cb9-9643-0a2ae77d91a5",
+        "chatSessionId": "sess_84d7ca45-1281-413b-b7de-ba4735feb142",
+        "timestamp": 1797541737098
+      }
+    ],
+    "17. `analytics-service` — summary, list, and export": [
+      {
+        "executionId": "d3bb6fcf-e03c-4b69-87f1-f0e48421a9ab",
+        "chatSessionId": "sess_f5bc55a2-769e-4b9a-afa9-9b8bcd3dcbc4",
+        "timestamp": 1797541792323
+      },
+      {
+        "executionId": "d3bb6fcf-e03c-4b69-87f1-f0e48421a9ab",
+        "chatSessionId": "sess_f5bc55a2-769e-4b9a-afa9-9b8bcd3dcbc4",
+        "timestamp": 1797542732946
+      }
+    ],
+    "18. API gateway (`gateway/nginx.conf`)": [
+      {
+        "executionId": "614e01c1-6cc9-44f2-b199-5a8979baba19",
+        "chatSessionId": "sess_fb30b49b-2f66-49e0-b778-1b165f081ac8",
+        "timestamp": 1797577325520
+      },
+      {
+        "executionId": "614e01c1-6cc9-44f2-b199-5a8979baba19",
+        "chatSessionId": "sess_fb30b49b-2f66-49e0-b778-1b165f081ac8",
+        "timestamp": 1797578276178
+      }
+    ],
+    "19. `web-frontend` — scaffold, API client, and auth context": [
+      {
+        "executionId": "1ba2393b-8db7-48bd-98fe-bcec4a0d515f",
+        "chatSessionId": "sess_115078b0-9fb9-46ea-b720-ba46e80f7b43",
+        "timestamp": 1797578340209
+      },
+      {
+        "executionId": "eeae360f-b835-49c5-b2dc-8cce513a12c5",
+        "chatSessionId": "sess_115078b0-9fb9-46ea-b720-ba46e80f7b43",
+        "timestamp": 1797580672256
+      },
+      {
+        "executionId": "ece378ea-871f-450f-982d-18ae375ff44a",
+        "chatSessionId": "sess_115078b0-9fb9-46ea-b720-ba46e80f7b43",
+        "timestamp": 1797585255477
+      },
+      {
+        "executionId": "104d8ac9-2b26-48ad-8609-2a85cb9c7c11",
+        "chatSessionId": "sess_115078b0-9fb9-46ea-b720-ba46e80f7b43",
+        "timestamp": 1797590974545
+      }
+    ],
+    "20. `web-frontend` — login and registration pages": [
+      {
+        "executionId": "30a3d47a-eee5-4a94-a1a8-4ffaf4b71ef6",
+        "chatSessionId": "sess_7629078f-0d85-400c-b79a-2bd4c531ff00",
+        "timestamp": 1797591019306
+      },
+      {
+        "executionId": "028c32bf-0132-492c-8516-172cf08a9d08",
+        "chatSessionId": "sess_7629078f-0d85-400c-b79a-2bd4c531ff00",
+        "timestamp": 1797593707151
+      },
+      {
+        "executionId": "62fdddc3-29b2-423a-ae3c-7f7c484b936f",
+        "chatSessionId": "sess_7629078f-0d85-400c-b79a-2bd4c531ff00",
+        "timestamp": 1797593813006
+      },
+      {
+        "executionId": "62fdddc3-29b2-423a-ae3c-7f7c484b936f",
+        "chatSessionId": "sess_7629078f-0d85-400c-b79a-2bd4c531ff00",
+        "timestamp": 1797596443119
+      }
+    ],
+    "21. `web-frontend` — citizen pages": [
+      {
+        "executionId": "70f0005c-d9e3-4706-986e-c9259f21b3c2",
+        "chatSessionId": "sess_bdbe994b-520c-492f-9632-10d580cfcc0a",
+        "timestamp": 1797597068159
+      },
+      {
+        "executionId": "31f47046-5259-410e-ac35-e1cd881f1067",
+        "chatSessionId": "sess_bdbe994b-520c-492f-9632-10d580cfcc0a",
+        "timestamp": 1797599543239
+      },
+      {
+        "executionId": "437dc9cd-5102-4690-b15e-19b46538be12",
+        "chatSessionId": "sess_bdbe994b-520c-492f-9632-10d580cfcc0a",
+        "timestamp": 1797600810880
+      },
+      {
+        "executionId": "c8df85b5-67cc-4533-b7a3-947e1cfc9dd0",
+        "chatSessionId": "sess_bdbe994b-520c-492f-9632-10d580cfcc0a",
+        "timestamp": 1797601034312
+      }
+    ]
+  }
+}

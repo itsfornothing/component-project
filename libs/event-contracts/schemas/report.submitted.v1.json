@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "report.submitted.v1",
+  "type": "object",
+  "required": ["reportId", "citizenId", "category", "title", "latitude", "longitude", "createdAt"],
+  "properties": {
+    "reportId": {
+      "type": "string"
+    },
+    "citizenId": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "latitude": {
+      "type": "number"
+    },
+    "longitude": {
+      "type": "number"
+    },
+    "addressText": {
+      "type": ["string", "null"]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

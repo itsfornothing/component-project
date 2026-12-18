@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "report.status_changed.v1",
+  "type": "object",
+  "required": ["reportId", "fromStatus", "toStatus", "changedBy", "viaAssignment"],
+  "properties": {
+    "reportId": {
+      "type": "string"
+    },
+    "fromStatus": {
+      "type": "string",
+      "enum": ["Submitted", "Assigned", "InProgress", "Resolved", "Rejected"]
+    },
+    "toStatus": {
+      "type": "string",
+      "enum": ["Submitted", "Assigned", "InProgress", "Resolved", "Rejected"]
+    },
+    "changedBy": {
+      "type": "string"
+    },
+    "note": {
+      "type": ["string", "null"]
+    },
+    "viaAssignment": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false
+}

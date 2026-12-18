@@ -1,0 +1,12 @@
+Welcome to CivicLink, {{fullName}}!
+
+Your account has been created successfully.
+
+Email: {{email}}
+Role: {{role}}
+
+You can now log in and start using CivicLink to report local issues in your community.
+
+Thank you for joining us!
+
+The CivicLink Team

@@ -1,0 +1,11 @@
+Hello {{fullName}},
+
+A report has been assigned to your department{{officerLine}}.
+
+Report ID: {{reportId}}
+Category: {{category}}
+Department: {{departmentName}}
+
+Please log in to CivicLink to review and begin processing this report.
+
+The CivicLink Team

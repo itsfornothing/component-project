@@ -1,0 +1,12 @@
+Hello {{fullName}},
+
+The status of your report has been updated.
+
+Report ID: {{reportId}}
+Category: {{category}}
+Previous Status: {{fromStatus}}
+New Status: {{toStatus}}{{noteLine}}
+
+Log in to CivicLink to view the full details of your report.
+
+The CivicLink Team

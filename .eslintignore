@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+libs/auth-middleware/manual-test.js
+libs/auth-middleware/verify-implementation.js
+services/auth-service/manual-test-task6.js
+services/auth-service/verify-idempotency.js
+services/auth-service/verify-task7.js

@@ -1,0 +1,12 @@
+Hello {{fullName}},
+
+Your report has been assigned to a department.
+
+Report ID: {{reportId}}
+Category: {{category}}
+Department: {{departmentName}}
+Status: Assigned
+
+You will receive further updates as your report is processed.
+
+The CivicLink Team

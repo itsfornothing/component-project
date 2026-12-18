@@ -1,0 +1,14 @@
+Hello {{fullName}},
+
+Your report has been submitted successfully.
+
+Report ID: {{reportId}}
+Title: {{title}}
+Category: {{category}}
+Status: Submitted
+
+We will notify you when your report is assigned and updated.
+
+Thank you for helping improve your community!
+
+The CivicLink Team

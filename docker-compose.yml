@@ -1,0 +1,286 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: civiclink-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-civiclink}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      # Pass DB passwords to init script
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-changeme}
+      ISSUE_DB_PASSWORD: ${ISSUE_DB_PASSWORD:-changeme}
+      GEO_DB_PASSWORD: ${GEO_DB_PASSWORD:-changeme}
+      WORKFLOW_DB_PASSWORD: ${WORKFLOW_DB_PASSWORD:-changeme}
+      NOTIF_DB_PASSWORD: ${NOTIF_DB_PASSWORD:-changeme}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:-changeme}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db-init/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    ports:
+      - '5432:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-civiclink}']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - civiclink-network
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: civiclink-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-civiclink}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-changeme}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+    ports:
+      - '5672:5672'
+      - '15672:15672'
+    healthcheck:
+      test: ['CMD-SHELL', 'rabbitmq-diagnostics ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - civiclink-network
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: civiclink-mailpit
+    ports:
+      - '1025:1025'
+      - '8025:8025'
+    networks:
+      - civiclink-network
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    container_name: civiclink-auth-service
+    environment:
+      SERVICE_NAME: auth-service
+      AUTH_DATABASE_URL: postgresql://auth_svc:${AUTH_DB_PASSWORD:-changeme}@postgres:5432/auth_db
+      AUTH_PORT: 3001
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
+      JWT_PRIVATE_KEY_PATH: /app/keys/jwt-private.pem
+      JWT_PUBLIC_KEY_PATH: /app/keys/jwt-public.pem
+      AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@civiclink.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin1234!}
+    volumes:
+      - jwt-keys:/app/keys
+    ports:
+      - '3001:3001'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3001/health || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - civiclink-network
+
+  issue-service:
+    build:
+      context: .
+      dockerfile: services/issue-service/Dockerfile
+    container_name: civiclink-issue-service
+    environment:
+      SERVICE_NAME: issue-service
+      ISSUE_DATABASE_URL: postgresql://issue_svc:${ISSUE_DB_PASSWORD:-changeme}@postgres:5432/issue_db
+      ISSUE_PORT: 3002
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
+      GEO_SERVICE_URL: http://geo-service:3003
+      AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
+    volumes:
+      - issue-photos:/app/uploads
+    ports:
+      - '3002:3002'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3002/health || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - civiclink-network
+
+  geo-service:
+    build:
+      context: .
+      dockerfile: services/geo-service/Dockerfile
+    container_name: civiclink-geo-service
+    environment:
+      SERVICE_NAME: geo-service
+      GEO_DATABASE_URL: postgresql://geo_svc:${GEO_DB_PASSWORD:-changeme}@postgres:5432/geo_db
+      GEO_PORT: 3003
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
+      AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
+      SERVICE_AREA_BBOX: ${SERVICE_AREA_BBOX:--180,-90,180,90}
+      NOMINATIM_BASE_URL: ${NOMINATIM_BASE_URL:-https://nominatim.openstreetmap.org}
+      NOMINATIM_USER_AGENT: ${NOMINATIM_USER_AGENT:-CivicLink/1.0 (course project)}
+    ports:
+      - '3003:3003'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3003/health || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - civiclink-network
+
+  workflow-service:
+    build:
+      context: .
+      dockerfile: services/workflow-service/Dockerfile
+    container_name: civiclink-workflow-service
+    environment:
+      SERVICE_NAME: workflow-service
+      WORKFLOW_DATABASE_URL: postgresql://workflow_svc:${WORKFLOW_DB_PASSWORD:-changeme}@postgres:5432/workflow_db
+      WORKFLOW_PORT: 3004
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
+      AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
+      ISSUE_SERVICE_URL: http://issue-service:3002
+    ports:
+      - '3004:3004'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3004/health || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - civiclink-network
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    container_name: civiclink-notification-service
+    environment:
+      SERVICE_NAME: notification-service
+      NOTIFICATION_DATABASE_URL: postgresql://notif_svc:${NOTIF_DB_PASSWORD:-changeme}@postgres:5432/notification_db
+      NOTIFICATION_PORT: 3005
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
+      AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      MAIL_FROM: no-reply@civiclink.local
+    ports:
+      - '3005:3005'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3005/health || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - civiclink-network
+
+  analytics-service:
+    build:
+      context: .
+      dockerfile: services/analytics-service/Dockerfile
+    container_name: civiclink-analytics-service
+    environment:
+      SERVICE_NAME: analytics-service
+      ANALYTICS_DATABASE_URL: postgresql://analytics_svc:${ANALYTICS_DB_PASSWORD:-changeme}@postgres:5432/analytics_db
+      ANALYTICS_PORT: 3006
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
+      AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
+    ports:
+      - '3006:3006'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3006/health || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - civiclink-network
+
+  api-gateway:
+    image: nginx:alpine
+    container_name: civiclink-api-gateway
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - '8080:80'
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      issue-service:
+        condition: service_healthy
+      geo-service:
+        condition: service_healthy
+      workflow-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+      analytics-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - civiclink-network
+
+  web-frontend:
+    build:
+      context: ./web-frontend
+      args:
+        VITE_API_BASE_URL: http://localhost:8080
+    container_name: civiclink-web-frontend
+    ports:
+      - '3000:8080'
+    networks:
+      - civiclink-network
+
+volumes:
+  pgdata:
+  rabbitmq-data:
+  jwt-keys:
+  issue-photos:
+
+networks:
+  civiclink-network:
+    driver: bridge
