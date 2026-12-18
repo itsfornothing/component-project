@@ -266,7 +266,7 @@ Every property test is tagged `Feature: civic-link, Property N: <text>` and runs
   - *Acceptance:* component tests: correct endpoint called on submit; error messages rendered for 401, 409, 422; successful login stores token and redirects to role-appropriate page; `role: 'admin'` in register body is not sent.
   - *Requirements: 20.1–20.3, 1.1, 1.4*
 
-- [ ] 21. `web-frontend` — citizen pages
+- [x] 21. `web-frontend` — citizen pages
   - `CitizenDashboard`: `GET /api/reports`; paginated list with status badges using `statusLabel`.
   - `NewReportPage`: title, description, category dropdown (`GET /api/categories`), optional photo file input; react-leaflet `MapContainer` where click sets a marker; `useMapEvents` drag handler debounced 500 ms calls `GET /api/geo/reverse` and displays the returned address (or raw coords on failure); on submit `POST /api/reports` as multipart; show 422 (invalid location) and 503 (try again later) messages.
   - `ReportDetailPage`: `GET /api/reports/:id`; photo via `useAuthedImage`; status timeline from `GET /api/workflow/reports/:id/history`; a 404 renders "Report not found or not accessible".
