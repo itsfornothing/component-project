@@ -1,0 +1,32 @@
+/*
+ * Task 23 — Map marker status colours.
+ * Drop-in block for the design-system styles.css (lines 393-418).
+ * If the target branch already has styles.css, append this block there
+ * instead of replacing the file.
+ */
+
+.map-marker__dot {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  background: #6b7280;
+}
+
+.marker-status-submitted .map-marker__dot {
+  background: #3b82f6; /* Blue */
+}
+.marker-status-assigned .map-marker__dot {
+  background: #f97316; /* Orange */
+}
+.marker-status-inprogress .map-marker__dot {
+  background: #eab308; /* Yellow */
+}
+.marker-status-resolved .map-marker__dot {
+  background: #22c55e; /* Green */
+}
+.marker-status-rejected .map-marker__dot {
+  background: #f43f5e; /* Red */
+}
