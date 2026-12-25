@@ -1,14 +1,12 @@
 'use strict';
 
-const fs = require('fs/promises');
-const path = require('path');
 const { z } = require('zod');
 const { v4: uuidv4 } = require('uuid');
 const { HttpError } = require('@civic-link/service-kit');
 const { enqueue } = require('@civic-link/event-contracts');
 const reportRepository = require('../repositories/report.repository');
 const categoryRepository = require('../repositories/category.repository');
-const { processAndSavePhoto, cleanupPhotos, DEFAULT_UPLOADS_DIR } = require('./photo.service');
+const { processAndSavePhoto, cleanupPhotos } = require('./photo.service');
 
 const STATUSES = ['Submitted', 'Assigned', 'InProgress', 'Resolved', 'Rejected'];
 
@@ -88,6 +86,8 @@ function serializeReport(row) {
     officer_id: row.officer_id,
     status_event_at: row.status_event_at,
     assignment_event_at: row.assignment_event_at,
+    photo_url: row.photo_url ?? null,
+    thumb_url: row.thumb_url ?? null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -152,13 +152,12 @@ async function fetchAddressText(geoClient, latitude, longitude) {
  * @param {Object} params
  * @param {import('pg').Pool} params.pool
  * @param {Object} params.geoClient
- * @param {string} [params.uploadsDir]
  * @param {{ sub: string, role: string }} params.user
  * @param {Object} params.body
  * @param {{ buffer: Buffer } | undefined} params.file
  * @returns {Promise<Object>} Serialized report
  */
-async function createReport({ pool, geoClient, uploadsDir, user, body, file }) {
+async function createReport({ pool, geoClient, user, body, file }) {
   const fields = reportFieldsSchema.parse(body || {});
 
   const category = await categoryRepository.findByName(pool, fields.category);
@@ -189,11 +188,10 @@ async function createReport({ pool, geoClient, uploadsDir, user, body, file }) {
   const addressText = await fetchAddressText(geoClient, fields.latitude, fields.longitude);
 
   const reportId = uuidv4();
-  const storageDir = path.resolve(uploadsDir || DEFAULT_UPLOADS_DIR);
-  let photoPath = null;
+  let photoUrls = null;
 
   if (file) {
-    photoPath = await processAndSavePhoto(file.buffer, reportId, storageDir);
+    photoUrls = await processAndSavePhoto(file.buffer, reportId);
   }
 
   let client;
@@ -210,7 +208,8 @@ async function createReport({ pool, geoClient, uploadsDir, user, body, file }) {
       latitude: fields.latitude,
       longitude: fields.longitude,
       addressText,
-      photoPath,
+      photoUrl: photoUrls ? photoUrls.originalUrl : null,
+      thumbUrl: photoUrls ? photoUrls.thumbUrl : null,
     });
 
     await enqueue(client, 'report.submitted', {
@@ -231,8 +230,8 @@ async function createReport({ pool, geoClient, uploadsDir, user, body, file }) {
     if (client) {
       await client.query('ROLLBACK').catch(() => {});
     }
-    if (photoPath) {
-      await cleanupPhotos(reportId, storageDir);
+    if (photoUrls) {
+      await cleanupPhotos(reportId);
     }
     throw err;
   } finally {
@@ -274,38 +273,29 @@ async function getReport(pool, user, reportId) {
 }
 
 /**
- * Resolve the file path for a report's original or thumbnail photo.
+ * Returns the Cloudinary URL for a report's original or thumbnail photo.
  * @param {import('pg').Pool} pool
  * @param {Object} user
  * @param {string} reportId
  * @param {'thumb'|undefined} [size]
- * @returns {Promise<string>} Absolute file path
+ * @returns {Promise<string>} Cloudinary URL
  */
-async function getReportPhotoPath(pool, user, reportId, size) {
+async function getReportPhotoUrl(pool, user, reportId, size) {
   const { size: normalizedSize } = photoSizeQuerySchema.parse(size === undefined ? {} : { size });
   const report = await loadVisibleReport(pool, user, reportId);
 
-  if (!report.photo_path) {
+  if (!report.photo_url) {
     throw new HttpError(404, 'NO_PHOTO', 'This report has no photo');
   }
 
-  const filename = normalizedSize === 'thumb' ? 'thumb.jpg' : 'original.jpg';
-  const filePath = path.resolve(report.photo_path, filename);
-
-  try {
-    await fs.access(filePath);
-  } catch {
-    throw new HttpError(404, 'PHOTO_NOT_FOUND', 'Photo file not found');
-  }
-
-  return filePath;
+  return normalizedSize === 'thumb' ? report.thumb_url || report.photo_url : report.photo_url;
 }
 
 module.exports = {
   createReport,
   listReports,
   getReport,
-  getReportPhotoPath,
+  getReportPhotoUrl,
   serializeReport,
   canViewReport,
   reportFieldsSchema,

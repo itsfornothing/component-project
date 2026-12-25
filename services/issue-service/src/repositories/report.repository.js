@@ -20,14 +20,15 @@ async function create(client, data) {
     latitude,
     longitude,
     addressText,
-    photoPath,
+    photoUrl,
+    thumbUrl,
   } = data;
 
   const { rows } = await client.query(
     `INSERT INTO reports
        (id, citizen_id, title, description, category_id, latitude, longitude,
-        address_text, photo_path, status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'Submitted')
+        address_text, photo_url, thumb_url, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'Submitted')
      RETURNING *`,
     [
       reportId,
@@ -38,7 +39,8 @@ async function create(client, data) {
       latitude,
       longitude,
       addressText ?? null,
-      photoPath ?? null,
+      photoUrl ?? null,
+      thumbUrl ?? null,
     ]
   );
   return rows[0];

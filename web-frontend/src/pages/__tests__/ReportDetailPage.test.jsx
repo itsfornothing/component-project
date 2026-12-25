@@ -61,7 +61,8 @@ const sampleReport = {
   latitude: 51.5,
   longitude: -0.1,
   address_text: '12 Oak Avenue, London',
-  photo_path: null,
+  photo_url: null,
+  thumb_url: null,
   created_at: '2024-01-15T10:00:00Z',
   updated_at: '2024-01-16T09:00:00Z',
 };
@@ -223,8 +224,12 @@ describe('ReportDetailPage', () => {
   // ── Photo rendering ────────────────────────────────────────────────────────
 
   describe('photo display', () => {
-    it('renders the photo when photo_path is set', async () => {
-      const reportWithPhoto = { ...sampleReport, photo_path: '/uploads/r123/original.jpg' };
+    it('renders the photo when photo_url is set', async () => {
+      const reportWithPhoto = {
+        ...sampleReport,
+        photo_url:
+          'https://res.cloudinary.com/demo/image/upload/v1/civic-link/reports/r123/original.jpg',
+      };
       api.get.mockImplementation((url) => {
         if (url === '/api/reports/report-123') return Promise.resolve({ data: reportWithPhoto });
         if (url === '/api/workflow/reports/report-123/history')
@@ -237,7 +242,7 @@ describe('ReportDetailPage', () => {
       });
     });
 
-    it('does not render a photo section when photo_path is null', async () => {
+    it('does not render a photo section when photo_url is null', async () => {
       api.get.mockImplementation((url) => {
         if (url === '/api/reports/report-123') return Promise.resolve({ data: sampleReport });
         if (url === '/api/workflow/reports/report-123/history')

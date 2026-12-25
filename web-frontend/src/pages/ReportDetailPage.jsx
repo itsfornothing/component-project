@@ -148,7 +148,8 @@ export default function ReportDetailPage() {
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState(null);
 
-  const photoUrl = report?.photo_path
+  const hasPhoto = Boolean(report?.photo_url || report?.thumb_url);
+  const photoUrl = hasPhoto
     ? `${import.meta.env.VITE_API_BASE_URL ?? ''}/api/reports/${id}/photo`
     : null;
   const { src: photoSrc, loading: photoLoading } = useAuthedImage(photoUrl);
@@ -251,7 +252,7 @@ export default function ReportDetailPage() {
         </section>
 
         {/* Photo */}
-        {report.photo_path && (
+        {hasPhoto && (
           <section className="mb-8">
             <h2 className="text-base font-semibold mb-2">Photo</h2>
             {photoLoading ? (

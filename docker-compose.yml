@@ -104,8 +104,10 @@ services:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
       GEO_SERVICE_URL: http://geo-service:3003
       AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
-    volumes:
-      - issue-photos:/app/uploads
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      CLOUDINARY_UPLOAD_PRESET: ${CLOUDINARY_UPLOAD_PRESET:-ml_default}
     ports:
       - '3002:3002'
     depends_on:
@@ -308,7 +310,6 @@ volumes:
   pgdata:
   rabbitmq-data:
   jwt-keys:
-  issue-photos:
 
 networks:
   civiclink-network:

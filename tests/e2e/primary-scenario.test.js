@@ -179,6 +179,26 @@ describe('Primary E2E Scenario (Requirements 27.5)', () => {
 
     expect(getResponse.status).toBe(200);
     expect(getResponse.data.status).toBe('Submitted');
+    expect(getResponse.data.photo_url).toMatch(/^https:\/\/res\.cloudinary\.com\//);
+    expect(getResponse.data.thumb_url).toMatch(/^https:\/\/res\.cloudinary\.com\//);
+
+    // The existing photo endpoint redirects to the Cloudinary CDN URL
+    const photoResponse = await axios.get(`${GATEWAY_URL}/api/reports/${reportId}/photo`, {
+      headers: { Authorization: `Bearer ${citizenToken}` },
+      maxRedirects: 0,
+      validateStatus: (status) => status === 302,
+    });
+    expect(photoResponse.headers.location).toBe(getResponse.data.photo_url);
+
+    const thumbResponse = await axios.get(
+      `${GATEWAY_URL}/api/reports/${reportId}/photo?size=thumb`,
+      {
+        headers: { Authorization: `Bearer ${citizenToken}` },
+        maxRedirects: 0,
+        validateStatus: (status) => status === 302,
+      }
+    );
+    expect(thumbResponse.headers.location).toBe(getResponse.data.thumb_url);
 
     // Wait for confirmation email
     const confirmEmail = await mailpit.waitForMessage(

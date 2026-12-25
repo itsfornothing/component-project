@@ -27,9 +27,6 @@ COPY --from=builder /build/node_modules ./node_modules
 COPY --from=builder /build/libs ./libs
 COPY --from=builder /build/services/issue-service ./
 
-# Create uploads directory and set ownership
-RUN mkdir -p /app/uploads && chown -R node:node /app/uploads
-
 # Switch to non-root user
 USER node
 

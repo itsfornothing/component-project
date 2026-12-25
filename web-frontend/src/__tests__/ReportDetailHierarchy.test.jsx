@@ -35,7 +35,8 @@ const mockReport = {
   department_id: 'dept-123',
   officer_id: 'officer-123',
   created_at: '2024-01-01T00:00:00Z',
-  photo_path: null,
+  photo_url: null,
+  thumb_url: null,
 };
 
 const mockHistory = [

@@ -14,6 +14,7 @@ const { createAuth } = require('@civic-link/auth-middleware');
 const { loadConfig } = require('./config');
 const { createApp } = require('./app');
 const { createStatusChangedConsumer, createAssignedConsumer } = require('./events/consumers');
+const { configureCloudinary } = require('./services/cloudinary.service');
 
 const log = logger('issue-service');
 
@@ -21,6 +22,10 @@ async function main() {
   try {
     const config = loadConfig();
     log.info('Configuration loaded');
+
+    // Configure Cloudinary for photo storage
+    configureCloudinary();
+    log.info('Cloudinary configured');
 
     // Connect to Postgres
     const pool = await connectWithBackoff(async () => {

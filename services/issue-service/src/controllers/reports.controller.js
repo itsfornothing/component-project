@@ -10,7 +10,6 @@ async function createReport(req, res, next) {
     const report = await reportsService.createReport({
       pool: req.deps.pool,
       geoClient: req.deps.geoClient,
-      uploadsDir: req.deps.config && req.deps.config.uploadsDir,
       user: req.user,
       body: req.body,
       file: req.file,
@@ -50,13 +49,14 @@ async function getReport(req, res, next) {
  */
 async function getReportPhoto(req, res, next) {
   try {
-    const filePath = await reportsService.getReportPhotoPath(
+    const url = await reportsService.getReportPhotoUrl(
       req.deps.pool,
       req.user,
       req.params.id,
       req.query.size
     );
-    res.sendFile(filePath);
+    // Redirect browser/client directly to the Cloudinary CDN URL
+    res.redirect(302, url);
   } catch (error) {
     next(error);
   }

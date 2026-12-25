@@ -26,7 +26,6 @@ function loadConfig() {
     auth: {
       jwksUrl: process.env.AUTH_JWKS_URL,
     },
-    uploadsDir: process.env.UPLOADS_DIR || '/app/uploads',
   };
 }
 

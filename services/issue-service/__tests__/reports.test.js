@@ -7,9 +7,7 @@
  * Validates: Requirements 5.1–5.8, 6.1–6.6, 7.1, 7.2, 25.2
  */
 
-const fs = require('fs');
 const http = require('http');
-const os = require('os');
 const path = require('path');
 const sharp = require('sharp');
 const request = require('supertest');
@@ -30,6 +28,13 @@ const {
 const jestOpenAPI = require('jest-openapi').default;
 jestOpenAPI(path.resolve(__dirname, '../openapi.yaml'));
 
+jest.mock('../src/services/cloudinary.service', () => ({
+  uploadImage: jest.fn(),
+  deleteImages: jest.fn(),
+  configureCloudinary: jest.fn(),
+}));
+const { uploadImage, deleteImages } = require('../src/services/cloudinary.service');
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -38,9 +43,12 @@ let pg;
 let pool;
 let testKeys;
 let auth;
-let tmpDir;
 let baseApp;
 let categoryIds;
+
+function cloudinaryUrl(reportId, variant) {
+  return `https://res.cloudinary.com/demo/image/upload/v1/civic-link/reports/${reportId}/${variant}.jpg`;
+}
 
 async function makeJpeg(width = 40, height = 30) {
   return sharp({
@@ -74,7 +82,6 @@ function buildApp(geoClient, appPool = pool) {
     pool: appPool,
     auth,
     geoClient,
-    config: { uploadsDir: tmpDir },
   });
 }
 
@@ -128,7 +135,8 @@ async function seedReport(overrides = {}) {
     latitude = 51.5,
     longitude = -0.1,
     addressText = null,
-    photoPath = null,
+    photoUrl = null,
+    thumbUrl = null,
     status = 'Submitted',
     departmentId = null,
     officerId = null,
@@ -140,9 +148,9 @@ async function seedReport(overrides = {}) {
   await pool.query(
     `INSERT INTO reports
        (id, citizen_id, title, description, category_id, latitude, longitude,
-        address_text, photo_path, status, department_id, officer_id,
+        address_text, photo_url, thumb_url, status, department_id, officer_id,
         status_event_at, assignment_event_at, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16)`,
     [
       id,
       citizenId,
@@ -152,7 +160,8 @@ async function seedReport(overrides = {}) {
       latitude,
       longitude,
       addressText,
-      photoPath,
+      photoUrl,
+      thumbUrl,
       status,
       departmentId,
       officerId,
@@ -171,7 +180,8 @@ async function seedReport(overrides = {}) {
     latitude,
     longitude,
     address_text: addressText,
-    photo_path: photoPath,
+    photo_url: photoUrl,
+    thumb_url: thumbUrl,
     status,
     department_id: departmentId,
     officer_id: officerId,
@@ -179,18 +189,6 @@ async function seedReport(overrides = {}) {
     assignment_event_at: assignmentEventAt,
     created_at: createdAt,
   };
-}
-
-function clearDir(dir) {
-  for (const entry of fs.readdirSync(dir)) {
-    fs.rmSync(path.join(dir, entry), { recursive: true, force: true });
-  }
-}
-
-function binaryParser(res, callback) {
-  const chunks = [];
-  res.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
-  res.on('end', () => callback(null, Buffer.concat(chunks)));
 }
 
 function statusChangedEnvelope(reportId, toStatus, occurredAt, overrides = {}) {
@@ -248,20 +246,23 @@ beforeAll(async () => {
 
   testKeys = makeTestKeys();
   auth = createAuth({ getKey: testKeys.getKey });
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'issue-service-uploads-'));
   baseApp = buildApp(makeGeoClient());
 }, 120000);
 
 afterAll(async () => {
   if (pg) await pg.stop();
-  if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
 }, 30000);
 
 beforeEach(async () => {
   await pool.query('DELETE FROM outbox');
   await pool.query('DELETE FROM processed_events');
   await pool.query('DELETE FROM reports');
-  clearDir(tmpDir);
+  uploadImage.mockReset();
+  deleteImages.mockReset();
+  uploadImage.mockImplementation(async (_buf, reportId, variant) =>
+    cloudinaryUrl(reportId, variant)
+  );
+  deleteImages.mockResolvedValue(undefined);
 });
 
 // ---------------------------------------------------------------------------
@@ -355,15 +356,25 @@ describe('POST /reports', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].status).toBe('Submitted');
 
-    // Internal photo path is stored in the DB but never exposed by the API
-    const reportDir = path.join(tmpDir, res.body.id);
+    // Cloudinary URLs are stored and exposed; no local paths are persisted
+    expect(res.body.photo_url).toBe(cloudinaryUrl(res.body.id, 'original'));
+    expect(res.body.thumb_url).toBe(cloudinaryUrl(res.body.id, 'thumb'));
     expect(res.body.photo_path).toBeUndefined();
-    expect(rows[0].photo_path).toBe(reportDir);
-    expect(fs.existsSync(path.join(reportDir, 'original.jpg'))).toBe(true);
-    expect(fs.existsSync(path.join(reportDir, 'thumb.jpg'))).toBe(true);
-    const thumbMeta = await sharp(path.join(reportDir, 'thumb.jpg')).metadata();
+    expect(rows[0].photo_url).toBe(cloudinaryUrl(res.body.id, 'original'));
+    expect(rows[0].thumb_url).toBe(cloudinaryUrl(res.body.id, 'thumb'));
+    expect(rows[0].photo_path).toBeUndefined();
+    expect(uploadImage).toHaveBeenCalledTimes(2);
+    const originalCall = uploadImage.mock.calls.find((call) => call[2] === 'original');
+    const thumbCall = uploadImage.mock.calls.find((call) => call[2] === 'thumb');
+    expect(originalCall[1]).toBe(res.body.id);
+    expect(thumbCall[1]).toBe(res.body.id);
+    const originalMeta = await sharp(originalCall[0]).metadata();
+    expect(originalMeta.width).toBe(40);
+    expect(originalMeta.height).toBe(30);
+    const thumbMeta = await sharp(thumbCall[0]).metadata();
     expect(thumbMeta.width).toBe(200);
     expect(thumbMeta.height).toBe(200);
+    expect(deleteImages).not.toHaveBeenCalled();
 
     // Outbox row written in the same transaction and payload matches schema
     const outbox = await pool.query('SELECT routing_key, payload FROM outbox');
@@ -403,13 +414,16 @@ describe('POST /reports', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.citizen_id).toBe(citizenId);
+    expect(res.body.photo_url).toBe(cloudinaryUrl(res.body.id, 'original'));
+    expect(res.body.thumb_url).toBe(cloudinaryUrl(res.body.id, 'thumb'));
     expect(res.body.photo_path).toBeUndefined();
-    const reportDir = path.join(tmpDir, res.body.id);
-    const { rows } = await pool.query('SELECT photo_path FROM reports WHERE id = $1', [
+    const { rows } = await pool.query('SELECT photo_url, thumb_url FROM reports WHERE id = $1', [
       res.body.id,
     ]);
-    expect(rows[0].photo_path).toBe(reportDir);
-    const thumbMeta = await sharp(path.join(reportDir, 'thumb.jpg')).metadata();
+    expect(rows[0].photo_url).toBe(cloudinaryUrl(res.body.id, 'original'));
+    expect(rows[0].thumb_url).toBe(cloudinaryUrl(res.body.id, 'thumb'));
+    const thumbCall = uploadImage.mock.calls.find((call) => call[2] === 'thumb');
+    const thumbMeta = await sharp(thumbCall[0]).metadata();
     expect(thumbMeta.width).toBe(200);
     expect(thumbMeta.height).toBe(200);
     expect(res).toSatisfyApiSpec();
@@ -423,7 +437,10 @@ describe('POST /reports', () => {
     const res = await multipartRequest(app, token);
 
     expect(res.status).toBe(201);
+    expect(res.body.photo_url).toBeNull();
+    expect(res.body.thumb_url).toBeNull();
     expect(res.body.photo_path).toBeUndefined();
+    expect(uploadImage).not.toHaveBeenCalled();
     expect(res.body.address_text).toBeNull();
     expect(res).toSatisfyApiSpec();
 
@@ -586,8 +603,8 @@ describe('POST /reports', () => {
     const outbox = await pool.query('SELECT COUNT(*)::int AS count FROM outbox');
     expect(reports.rows[0].count).toBe(0);
     expect(outbox.rows[0].count).toBe(0);
-    // Photo files must not be left behind for rejected reports
-    expect(fs.readdirSync(tmpDir)).toEqual([]);
+    // Rejected reports must not upload photos
+    expect(uploadImage).not.toHaveBeenCalled();
   });
 
   it.each(['ECONNABORTED', 'ECONNREFUSED', 'ETIMEDOUT'])(
@@ -705,10 +722,36 @@ describe('POST /reports', () => {
 
     const reports = await pool.query('SELECT COUNT(*)::int AS count FROM reports');
     expect(reports.rows[0].count).toBe(0);
-    expect(fs.readdirSync(tmpDir)).toEqual([]);
+    expect(uploadImage).not.toHaveBeenCalled();
+    expect(deleteImages).not.toHaveBeenCalled();
   });
 
-  it('removes saved photo files when the DB transaction fails', async () => {
+  it('502 — returns PHOTO_STORAGE_ERROR and persists nothing when Cloudinary upload fails', async () => {
+    uploadImage.mockImplementation(async (_buf, reportId, variant) => {
+      if (variant === 'thumb') throw new Error('Cloudinary unavailable');
+      return cloudinaryUrl(reportId, variant);
+    });
+    const app = buildApp(makeGeoClient());
+    const token = tokenFor('citizen');
+    const jpeg = await makeJpeg();
+
+    const res = await multipartRequest(app, token, {}, { buffer: jpeg });
+
+    expect(res.status).toBe(502);
+    expect(res.body).toEqual({
+      error: { code: 'PHOTO_STORAGE_ERROR', message: 'Photo storage is unavailable' },
+    });
+    expect(res).toSatisfyApiSpec();
+    const reportId = uploadImage.mock.calls[0][1];
+    expect(deleteImages).toHaveBeenCalledTimes(1);
+    expect(deleteImages).toHaveBeenCalledWith(reportId);
+    const reports = await pool.query('SELECT COUNT(*)::int AS count FROM reports');
+    expect(reports.rows[0].count).toBe(0);
+    const outbox = await pool.query('SELECT COUNT(*)::int AS count FROM outbox');
+    expect(outbox.rows[0].count).toBe(0);
+  });
+
+  it('deletes uploaded Cloudinary assets when the DB transaction fails', async () => {
     const realPool = pool;
     const failingPool = {
       query: (...args) => realPool.query(...args),
@@ -728,14 +771,16 @@ describe('POST /reports', () => {
     const res = await multipartRequest(app, token, {}, { buffer: jpeg });
 
     expect(res.status).toBe(500);
-    expect(fs.readdirSync(tmpDir)).toEqual([]);
+    const reportId = uploadImage.mock.calls[0][1];
+    expect(deleteImages).toHaveBeenCalledTimes(1);
+    expect(deleteImages).toHaveBeenCalledWith(reportId);
     const reports = await realPool.query('SELECT COUNT(*)::int AS count FROM reports');
     const outbox = await realPool.query('SELECT COUNT(*)::int AS count FROM outbox');
     expect(reports.rows[0].count).toBe(0);
     expect(outbox.rows[0].count).toBe(0);
   });
 
-  it('removes saved photo files when acquiring a DB client fails', async () => {
+  it('deletes uploaded Cloudinary assets when acquiring a DB client fails', async () => {
     const failingPool = {
       query: (...args) => pool.query(...args),
       connect: async () => {
@@ -749,7 +794,9 @@ describe('POST /reports', () => {
     const res = await multipartRequest(app, token, {}, { buffer: jpeg });
 
     expect(res.status).toBe(500);
-    expect(fs.readdirSync(tmpDir)).toEqual([]);
+    const reportId = uploadImage.mock.calls[0][1];
+    expect(deleteImages).toHaveBeenCalledTimes(1);
+    expect(deleteImages).toHaveBeenCalledWith(reportId);
     const reports = await pool.query('SELECT COUNT(*)::int AS count FROM reports');
     const outbox = await pool.query('SELECT COUNT(*)::int AS count FROM outbox');
     expect(reports.rows[0].count).toBe(0);
@@ -1123,15 +1170,12 @@ describe('GET /reports/:id/photo', () => {
   let ownerId;
   let deptId;
   let report;
-  let originalBytes;
-  let thumbBytes;
 
   beforeEach(async () => {
     ownerId = uuidv4();
     deptId = uuidv4();
     const jpeg = await makeJpeg(400, 300);
-    const geoClient = makeGeoClient();
-    const app = buildApp(geoClient);
+    const app = buildApp(makeGeoClient());
     const created = await multipartRequest(
       app,
       tokenFor('citizen', { sub: ownerId }),
@@ -1140,61 +1184,51 @@ describe('GET /reports/:id/photo', () => {
     );
     expect(created.status).toBe(201);
     report = created.body;
+    expect(report.photo_url).toBe(cloudinaryUrl(report.id, 'original'));
+    expect(report.thumb_url).toBe(cloudinaryUrl(report.id, 'thumb'));
     expect(report.photo_path).toBeUndefined();
-    const reportDir = path.join(tmpDir, report.id);
-    originalBytes = fs.readFileSync(path.join(reportDir, 'original.jpg'));
-    thumbBytes = fs.readFileSync(path.join(reportDir, 'thumb.jpg'));
 
     // Assign report to a department for officer visibility tests
     await pool.query('UPDATE reports SET department_id = $1 WHERE id = $2', [deptId, report.id]);
   });
 
-  it('200 — owner receives original.jpg by default', async () => {
+  it('302 — owner is redirected to the Cloudinary original by default', async () => {
     const res = await request(baseApp)
       .get(`/reports/${report.id}/photo`)
-      .set(bearer(tokenFor('citizen', { sub: ownerId })))
-      .buffer(true)
-      .parse(binaryParser);
+      .redirects(0)
+      .set(bearer(tokenFor('citizen', { sub: ownerId })));
 
-    expect(res.status).toBe(200);
-    expect(res.headers['content-type']).toMatch(/image\/jpeg/);
-    expect(Buffer.compare(res.body, originalBytes)).toBe(0);
-    const meta = await sharp(res.body).metadata();
-    expect(meta.width).toBe(400);
-    expect(meta.height).toBe(300);
-  });
-
-  it('200 — photo success response satisfies the OpenAPI contract', async () => {
-    const res = await request(baseApp)
-      .get(`/reports/${report.id}/photo`)
-      .set(bearer(tokenFor('citizen', { sub: ownerId })))
-      .buffer(true)
-      .parse((response, callback) => {
-        const chunks = [];
-        response.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
-        // Represent binary bytes as a string so the OpenAPI `string/binary`
-        // response schema can be validated by jest-openapi.
-        response.on('end', () => callback(null, Buffer.concat(chunks).toString('latin1')));
-      });
-
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(report.photo_url);
     expect(res).toSatisfyApiSpec();
   });
 
-  it('200 — ?size=thumb returns the 200×200 thumbnail', async () => {
+  it('302 — ?size=thumb redirects to the Cloudinary thumbnail', async () => {
     const res = await request(baseApp)
       .get(`/reports/${report.id}/photo`)
       .query({ size: 'thumb' })
-      .set(bearer(tokenFor('citizen', { sub: ownerId })))
-      .buffer(true)
-      .parse(binaryParser);
+      .redirects(0)
+      .set(bearer(tokenFor('citizen', { sub: ownerId })));
 
-    expect(res.status).toBe(200);
-    expect(res.headers['content-type']).toMatch(/image\/jpeg/);
-    expect(Buffer.compare(res.body, thumbBytes)).toBe(0);
-    const meta = await sharp(res.body).metadata();
-    expect(meta.width).toBe(200);
-    expect(meta.height).toBe(200);
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(report.thumb_url);
+    expect(res).toSatisfyApiSpec();
+  });
+
+  it('302 — ?size=thumb falls back to the original when thumb_url is missing', async () => {
+    const seeded = await seedReport({
+      citizenId: ownerId,
+      photoUrl: cloudinaryUrl(uuidv4(), 'original'),
+      thumbUrl: null,
+    });
+    const res = await request(baseApp)
+      .get(`/reports/${seeded.id}/photo`)
+      .query({ size: 'thumb' })
+      .redirects(0)
+      .set(bearer(tokenFor('citizen', { sub: ownerId })));
+
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(seeded.photo_url);
   });
 
   it.each(['original', 'large', ''])('422 — unsupported photo size query: %p', async (size) => {
@@ -1208,20 +1242,20 @@ describe('GET /reports/:id/photo', () => {
     expect(res).toSatisfyApiSpec();
   });
 
-  it('200 — admin and officer in department can view the photo', async () => {
+  it('302 — admin and officer in department are redirected', async () => {
     const asAdmin = await request(baseApp)
       .get(`/reports/${report.id}/photo`)
-      .set(bearer(tokenFor('admin')))
-      .buffer(true)
-      .parse(binaryParser);
-    expect(asAdmin.status).toBe(200);
+      .redirects(0)
+      .set(bearer(tokenFor('admin')));
+    expect(asAdmin.status).toBe(302);
+    expect(asAdmin.headers.location).toBe(report.photo_url);
 
     const asOfficer = await request(baseApp)
       .get(`/reports/${report.id}/photo`)
-      .set(bearer(tokenFor('officer', { departmentId: deptId })))
-      .buffer(true)
-      .parse(binaryParser);
-    expect(asOfficer.status).toBe(200);
+      .redirects(0)
+      .set(bearer(tokenFor('officer', { departmentId: deptId })));
+    expect(asOfficer.status).toBe(302);
+    expect(asOfficer.headers.location).toBe(report.photo_url);
   });
 
   it('404 — non-owner citizen', async () => {
@@ -1259,20 +1293,6 @@ describe('GET /reports/:id/photo', () => {
 
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NO_PHOTO');
-    expect(res).toSatisfyApiSpec();
-  });
-
-  it('404 — photo file missing on disk', async () => {
-    const missing = await seedReport({
-      citizenId: ownerId,
-      photoPath: path.join(tmpDir, 'does-not-exist'),
-    });
-    const res = await request(baseApp)
-      .get(`/reports/${missing.id}/photo`)
-      .set(bearer(tokenFor('citizen', { sub: ownerId })));
-
-    expect(res.status).toBe(404);
-    expect(res.body.error.code).toBe('PHOTO_NOT_FOUND');
     expect(res).toSatisfyApiSpec();
   });
 

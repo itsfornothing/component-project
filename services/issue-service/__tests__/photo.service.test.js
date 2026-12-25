@@ -6,13 +6,16 @@
  * Validates: Requirements 5.2, 5.3, 6.5, 30.3
  */
 
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
 const express = require('express');
 const request = require('supertest');
 const sharp = require('sharp');
 const { HttpError, errorHandler } = require('@civic-link/service-kit');
+
+jest.mock('../src/services/cloudinary.service', () => ({
+  uploadImage: jest.fn(),
+  deleteImages: jest.fn(),
+  configureCloudinary: jest.fn(),
+}));
 const {
   upload,
   multerErrorHandler,
@@ -24,6 +27,16 @@ const {
   MAX_FILE_SIZE,
   MAGIC_BYTES,
 } = require('../src/services/photo.service');
+const { uploadImage, deleteImages } = require('../src/services/cloudinary.service');
+
+beforeEach(() => {
+  uploadImage.mockReset();
+  deleteImages.mockReset();
+  uploadImage.mockImplementation(async (_buf, reportId, variant) => {
+    return `https://res.cloudinary.com/test/image/upload/civic-link/reports/${reportId}/${variant}.jpg`;
+  });
+  deleteImages.mockResolvedValue(undefined);
+});
 
 // ---------------------------------------------------------------------------
 // Helpers for creating test buffers
@@ -325,21 +338,11 @@ describe('upload middleware chain', () => {
 });
 
 // ---------------------------------------------------------------------------
-// processAndSavePhoto — EXIF stripping and file output
+// processAndSavePhoto — EXIF stripping and Cloudinary uploads
 // ---------------------------------------------------------------------------
 
 describe('processAndSavePhoto', () => {
-  let tmpDir;
-
-  beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'issue-service-test-'));
-  });
-
-  afterEach(() => {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  });
-
-  it('strips EXIF metadata (including GPS) from a JPEG after the sharp pipeline', async () => {
+  it('strips EXIF metadata (including GPS) before uploading to Cloudinary', async () => {
     const jpegWithExif = await makeJpegWithGpsExif();
 
     // Confirm the source buffer actually contains EXIF (IFD0 + GPS IFD3)
@@ -347,87 +350,152 @@ describe('processAndSavePhoto', () => {
     expect(srcMeta.exif).toBeDefined();
     expect(srcMeta.exif.length).toBeGreaterThan(0);
 
-    const reportId = 'test-report-exif-strip';
-    await processAndSavePhoto(jpegWithExif, reportId, tmpDir);
+    const result = await processAndSavePhoto(jpegWithExif, 'test-report-exif-strip');
 
-    const originalPath = path.join(tmpDir, reportId, 'original.jpg');
-    const thumbPath = path.join(tmpDir, reportId, 'thumb.jpg');
-    expect(fs.existsSync(originalPath)).toBe(true);
-    expect(fs.existsSync(thumbPath)).toBe(true);
+    expect(result).toEqual({
+      originalUrl:
+        'https://res.cloudinary.com/test/image/upload/civic-link/reports/test-report-exif-strip/original.jpg',
+      thumbUrl:
+        'https://res.cloudinary.com/test/image/upload/civic-link/reports/test-report-exif-strip/thumb.jpg',
+    });
 
-    const originalMeta = await sharp(originalPath).metadata();
-    const thumbMeta = await sharp(thumbPath).metadata();
+    expect(uploadImage).toHaveBeenCalledTimes(2);
+    const originalCall = uploadImage.mock.calls.find((call) => call[2] === 'original');
+    const thumbCall = uploadImage.mock.calls.find((call) => call[2] === 'thumb');
+    expect(originalCall[1]).toBe('test-report-exif-strip');
+    expect(thumbCall[1]).toBe('test-report-exif-strip');
+
+    const originalMeta = await sharp(originalCall[0]).metadata();
+    const thumbMeta = await sharp(thumbCall[0]).metadata();
     expect(originalMeta.format).toBe('jpeg');
     expect(originalMeta.exif).toBeUndefined();
     expect(originalMeta.orientation).toBeUndefined();
+    expect(thumbMeta.format).toBe('jpeg');
     expect(thumbMeta.exif).toBeUndefined();
     expect(thumbMeta.orientation).toBeUndefined();
-  });
-
-  it('writes both original.jpg and thumb.jpg to the report directory', async () => {
-    const jpegBuf = await makeJpegBuffer();
-    const reportId = 'test-report-files';
-
-    const dir = await processAndSavePhoto(jpegBuf, reportId, tmpDir);
-
-    expect(dir).toBe(path.join(tmpDir, reportId));
-    expect(fs.existsSync(path.join(dir, 'original.jpg'))).toBe(true);
-    expect(fs.existsSync(path.join(dir, 'thumb.jpg'))).toBe(true);
-  });
-
-  it('produces a 200×200 thumbnail', async () => {
-    const jpegBuf = await makeJpegBuffer();
-    const reportId = 'test-report-thumb';
-
-    await processAndSavePhoto(jpegBuf, reportId, tmpDir);
-
-    const thumbPath = path.join(tmpDir, reportId, 'thumb.jpg');
-    const thumbMeta = await sharp(thumbPath).metadata();
     expect(thumbMeta.width).toBe(200);
     expect(thumbMeta.height).toBe(200);
   });
 
-  it('processes a PNG input into JPEG files', async () => {
+  it('uploads both the original and a 200×200 thumbnail under the report id', async () => {
+    const jpeg = await sharp({
+      create: { width: 400, height: 300, channels: 3, background: { r: 10, g: 20, b: 30 } },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const result = await processAndSavePhoto(jpeg, 'test-report-files');
+
+    expect(result).toEqual({
+      originalUrl:
+        'https://res.cloudinary.com/test/image/upload/civic-link/reports/test-report-files/original.jpg',
+      thumbUrl:
+        'https://res.cloudinary.com/test/image/upload/civic-link/reports/test-report-files/thumb.jpg',
+    });
+    expect(uploadImage).toHaveBeenCalledTimes(2);
+    expect(uploadImage).toHaveBeenNthCalledWith(
+      1,
+      expect.any(Buffer),
+      'test-report-files',
+      'original'
+    );
+    expect(uploadImage).toHaveBeenNthCalledWith(
+      2,
+      expect.any(Buffer),
+      'test-report-files',
+      'thumb'
+    );
+
+    const originalMeta = await sharp(uploadImage.mock.calls[0][0]).metadata();
+    expect(originalMeta.width).toBe(400);
+    expect(originalMeta.height).toBe(300);
+    const thumbMeta = await sharp(uploadImage.mock.calls[1][0]).metadata();
+    expect(thumbMeta.width).toBe(200);
+    expect(thumbMeta.height).toBe(200);
+    expect(deleteImages).not.toHaveBeenCalled();
+  });
+
+  it('processes a PNG input into JPEG uploads', async () => {
     const pngBuf = await makePngBuffer();
-    const reportId = 'test-report-png';
 
-    await processAndSavePhoto(pngBuf, reportId, tmpDir);
+    await processAndSavePhoto(pngBuf, 'test-report-png');
 
-    const originalMeta = await sharp(path.join(tmpDir, reportId, 'original.jpg')).metadata();
+    expect(uploadImage).toHaveBeenCalledTimes(2);
+    const originalMeta = await sharp(uploadImage.mock.calls[0][0]).metadata();
     expect(originalMeta.format).toBe('jpeg');
-    const thumbMeta = await sharp(path.join(tmpDir, reportId, 'thumb.jpg')).metadata();
+    const thumbMeta = await sharp(uploadImage.mock.calls[1][0]).metadata();
+    expect(thumbMeta.format).toBe('jpeg');
     expect(thumbMeta.width).toBe(200);
     expect(thumbMeta.height).toBe(200);
   });
 
-  it('rejects non-image magic bytes with 422 INVALID_FILE_TYPE', async () => {
-    await expect(processAndSavePhoto(makeGifBuffer(), 'bad-type', tmpDir)).rejects.toMatchObject({
+  it('rejects non-image magic bytes with 422 INVALID_FILE_TYPE and no upload', async () => {
+    await expect(processAndSavePhoto(makeGifBuffer(), 'bad-type')).rejects.toMatchObject({
       status: 422,
       code: 'INVALID_FILE_TYPE',
     });
-    expect(fs.existsSync(path.join(tmpDir, 'bad-type'))).toBe(false);
+    expect(uploadImage).not.toHaveBeenCalled();
   });
 
-  it('rejects a corrupt buffer with 422 INVALID_IMAGE and leaves no files behind', async () => {
+  it('rejects a corrupt buffer with 422 INVALID_IMAGE and no upload', async () => {
     // Valid JPEG magic bytes followed by garbage that sharp cannot decode
     const corrupt = Buffer.concat([
       MAGIC_BYTES.JPEG,
       Buffer.from('not a real jpeg payload at all, just garbage bytes'),
     ]);
 
-    await expect(processAndSavePhoto(corrupt, 'corrupt-jpeg', tmpDir)).rejects.toMatchObject({
+    await expect(processAndSavePhoto(corrupt, 'corrupt-jpeg')).rejects.toMatchObject({
       status: 422,
       code: 'INVALID_IMAGE',
     });
-    expect(fs.existsSync(path.join(tmpDir, 'corrupt-jpeg'))).toBe(false);
+    expect(uploadImage).not.toHaveBeenCalled();
   });
 
-  it('refuses report ids containing path traversal sequences', async () => {
+  it('refuses report ids containing unsafe characters before uploading', async () => {
     const jpegBuf = await makeJpegBuffer();
-    await expect(processAndSavePhoto(jpegBuf, '../escape', tmpDir)).rejects.toThrow(
-      'Invalid reportId'
+    await expect(processAndSavePhoto(jpegBuf, '../escape')).rejects.toThrow(
+      'Invalid reportId for photo storage'
     );
-    expect(fs.existsSync(path.join(tmpDir, '..', 'escape'))).toBe(false);
+    expect(uploadImage).not.toHaveBeenCalled();
+  });
+
+  it('cleans up partial uploads and returns 502 when a Cloudinary upload fails', async () => {
+    uploadImage.mockImplementation(async (_buf, reportId, variant) => {
+      if (variant === 'thumb') throw new Error('Cloudinary unavailable');
+      return `https://res.cloudinary.com/test/image/upload/civic-link/reports/${reportId}/${variant}.jpg`;
+    });
+
+    await expect(processAndSavePhoto(await makeJpegBuffer(), 'upload-fail')).rejects.toMatchObject({
+      status: 502,
+      code: 'PHOTO_STORAGE_ERROR',
+    });
+    expect(deleteImages).toHaveBeenCalledTimes(1);
+    expect(deleteImages).toHaveBeenCalledWith('upload-fail');
+  });
+
+  it('treats a missing secure URL as an upload failure and cleans up', async () => {
+    uploadImage.mockImplementation(async (_buf, reportId, variant) => {
+      return variant === 'thumb' ? null : `https://res.cloudinary.com/test/upload/${variant}.jpg`;
+    });
+
+    await expect(processAndSavePhoto(await makeJpegBuffer(), 'empty-url')).rejects.toMatchObject({
+      status: 502,
+      code: 'PHOTO_STORAGE_ERROR',
+    });
+    expect(deleteImages).toHaveBeenCalledWith('empty-url');
+  });
+
+  it('still returns 502 if cleanup itself fails after an upload error', async () => {
+    uploadImage.mockRejectedValue(new Error('Network down'));
+    deleteImages.mockRejectedValue(new Error('Delete failed'));
+
+    await expect(processAndSavePhoto(await makeJpegBuffer(), 'cleanup-fail')).rejects.toMatchObject(
+      {
+        status: 502,
+        code: 'PHOTO_STORAGE_ERROR',
+      }
+    );
+    expect(deleteImages).toHaveBeenCalledWith('cleanup-fail');
   });
 });
 
@@ -436,33 +504,23 @@ describe('processAndSavePhoto', () => {
 // ---------------------------------------------------------------------------
 
 describe('cleanupPhotos', () => {
-  let tmpDir;
+  it('deletes both Cloudinary assets for the report and is idempotent', async () => {
+    await expect(cleanupPhotos('test-cleanup')).resolves.toBeUndefined();
+    expect(deleteImages).toHaveBeenCalledTimes(1);
+    expect(deleteImages).toHaveBeenCalledWith('test-cleanup');
 
-  beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'issue-service-cleanup-'));
+    await expect(cleanupPhotos('test-cleanup')).resolves.toBeUndefined();
+    expect(deleteImages).toHaveBeenCalledTimes(2);
   });
 
-  afterEach(() => {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+  it('ignores invalid report ids without calling Cloudinary', async () => {
+    await expect(cleanupPhotos('../')).resolves.toBeUndefined();
+    await expect(cleanupPhotos(null)).resolves.toBeUndefined();
+    expect(deleteImages).not.toHaveBeenCalled();
   });
 
-  it('removes the report photo directory and is idempotent', async () => {
-    const jpegBuf = await makeJpegBuffer();
-    const reportId = 'test-cleanup';
-    await processAndSavePhoto(jpegBuf, reportId, tmpDir);
-    expect(fs.existsSync(path.join(tmpDir, reportId))).toBe(true);
-
-    await cleanupPhotos(reportId, tmpDir);
-    expect(fs.existsSync(path.join(tmpDir, reportId))).toBe(false);
-
-    await expect(cleanupPhotos(reportId, tmpDir)).resolves.toBeUndefined();
-  });
-
-  it('ignores invalid report ids without deleting outside the uploads directory', async () => {
-    const keepFile = path.join(tmpDir, 'keep.txt');
-    fs.writeFileSync(keepFile, 'keep');
-
-    await expect(cleanupPhotos('../', tmpDir)).resolves.toBeUndefined();
-    expect(fs.existsSync(keepFile)).toBe(true);
+  it('swallows Cloudinary deletion errors', async () => {
+    deleteImages.mockRejectedValue(new Error('delete failed'));
+    await expect(cleanupPhotos('test-cleanup-error')).resolves.toBeUndefined();
   });
 });

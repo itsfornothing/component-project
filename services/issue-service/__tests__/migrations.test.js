@@ -64,7 +64,8 @@ describe('issue-service migrations', () => {
         'latitude',
         'longitude',
         'officer_id',
-        'photo_path',
+        'photo_url',
+        'thumb_url',
         'status',
         'status_event_at',
         'title',
@@ -86,6 +87,10 @@ describe('issue-service migrations', () => {
     expect(columns.longitude.numeric_scale).toBe(6);
     expect(columns.longitude.is_nullable).toBe('NO');
     expect(columns.status.is_nullable).toBe('NO');
+    expect(columns.photo_url.data_type).toBe('text');
+    expect(columns.photo_url.is_nullable).toBe('YES');
+    expect(columns.thumb_url.data_type).toBe('text');
+    expect(columns.thumb_url.is_nullable).toBe('YES');
     expect(columns.status.column_default).toContain('Submitted');
     expect(columns.status_event_at.data_type).toBe('timestamp with time zone');
     expect(columns.assignment_event_at.data_type).toBe('timestamp with time zone');

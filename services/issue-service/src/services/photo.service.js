@@ -1,10 +1,9 @@
 'use strict';
 
-const fs = require('fs/promises');
-const path = require('path');
 const multer = require('multer');
 const sharp = require('sharp');
 const { HttpError } = require('@civic-link/service-kit');
+const { uploadImage, deleteImages } = require('./cloudinary.service');
 
 // Magic bytes for allowed image types
 const MAGIC_BYTES = {
@@ -14,7 +13,6 @@ const MAGIC_BYTES = {
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 const THUMB_SIZE = 200;
-const DEFAULT_UPLOADS_DIR = '/app/uploads';
 const SAFE_REPORT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
 /**
@@ -112,37 +110,24 @@ function validatePhotoFile(req, _res, next) {
   }
 }
 
-/**
- * Resolves the storage directory for a report id, rejecting ids that could
- * escape the uploads directory.
- * @param {string} uploadsDir
- * @param {string} reportId
- * @returns {string}
- */
-function resolveReportDir(uploadsDir, reportId) {
+function assertSafeReportId(reportId) {
   if (typeof reportId !== 'string' || !SAFE_REPORT_ID.test(reportId)) {
     throw new Error('Invalid reportId for photo storage');
   }
-  return path.join(uploadsDir, reportId);
 }
 
 /**
- * Processes the uploaded image:
- *  - Strips EXIF metadata (via .rotate() without .withMetadata())
- *  - Writes original.jpg and a 200×200 thumb.jpg to <uploadsDir>/<reportId>/
+ * Processes the uploaded image with sharp (strips EXIF) then uploads both
+ * the original and a 200×200 thumbnail to Cloudinary.
  *
  * @param {Buffer} buf - Raw upload buffer
  * @param {string} reportId - UUID for the report
- * @param {string} uploadsDir - Base directory for uploads (default /app/uploads)
- * @returns {Promise<string>} The directory path where photos were saved
+ * @returns {Promise<{ originalUrl: string, thumbUrl: string }>} Cloudinary URLs
  */
-async function processAndSavePhoto(buf, reportId, uploadsDir = DEFAULT_UPLOADS_DIR) {
+async function processAndSavePhoto(buf, reportId) {
+  assertSafeReportId(reportId);
   validateImageBuffer(buf);
-  const dir = resolveReportDir(uploadsDir, reportId);
 
-  // Process original and thumbnail — .rotate() auto-corrects orientation and
-  // sharp drops all metadata (EXIF/GPS/IPTC) by default. Never call
-  // .withMetadata() or .keepMetadata() here as that would retain EXIF.
   let originalBuf;
   let thumbBuf;
   try {
@@ -154,31 +139,42 @@ async function processAndSavePhoto(buf, reportId, uploadsDir = DEFAULT_UPLOADS_D
     throw new HttpError(422, 'INVALID_IMAGE', 'Photo could not be processed as a valid image');
   }
 
-  await fs.mkdir(dir, { recursive: true });
-  try {
-    await Promise.all([
-      fs.writeFile(path.join(dir, 'original.jpg'), originalBuf),
-      fs.writeFile(path.join(dir, 'thumb.jpg'), thumbBuf),
-    ]);
-  } catch (err) {
-    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
-    throw err;
+  const results = await Promise.allSettled([
+    uploadImage(originalBuf, reportId, 'original'),
+    uploadImage(thumbBuf, reportId, 'thumb'),
+  ]);
+
+  const urlsValid = results.every(
+    (result) => result.status === 'fulfilled' && typeof result.value === 'string' && result.value
+  );
+  if (!urlsValid) {
+    try {
+      await deleteImages(reportId);
+    } catch {
+      // Best-effort cleanup of any partially uploaded assets
+    }
+    throw new HttpError(502, 'PHOTO_STORAGE_ERROR', 'Photo storage is unavailable');
   }
 
-  return dir;
+  return {
+    originalUrl: results[0].value,
+    thumbUrl: results[1].value,
+  };
 }
 
 /**
- * Removes the photo directory for a report (called on transaction rollback).
+ * Deletes Cloudinary assets for a report (called on transaction rollback).
  * Best-effort: never throws.
  * @param {string} reportId
- * @param {string} uploadsDir
  */
-async function cleanupPhotos(reportId, uploadsDir = DEFAULT_UPLOADS_DIR) {
+async function cleanupPhotos(reportId) {
+  if (typeof reportId !== 'string' || !SAFE_REPORT_ID.test(reportId)) {
+    return;
+  }
   try {
-    await fs.rm(resolveReportDir(uploadsDir, reportId), { recursive: true, force: true });
+    await deleteImages(reportId);
   } catch {
-    // Best-effort cleanup; log elsewhere if needed
+    // Best-effort cleanup
   }
 }
 
@@ -192,6 +188,5 @@ module.exports = {
   detectImageType,
   MAX_FILE_SIZE,
   THUMB_SIZE,
-  DEFAULT_UPLOADS_DIR,
   MAGIC_BYTES,
 };

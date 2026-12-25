@@ -90,6 +90,16 @@ components:
           type: string
           format: date-time
           nullable: true
+        photo_url:
+          type: string
+          format: uri
+          nullable: true
+          description: Cloudinary URL for the original report photo
+        thumb_url:
+          type: string
+          format: uri
+          nullable: true
+          description: Cloudinary URL for the 200x200 report photo thumbnail
         created_at:
           type: string
           format: date-time
@@ -233,6 +243,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '502':
+          description: Photo storage unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '503':
           description: Geo service unavailable
           content:
@@ -355,13 +371,18 @@ paths:
             enum: [thumb]
           description: Use 'thumb' to get the 200x200 thumbnail; omit for original
       responses:
-        '200':
-          description: Photo file
-          content:
-            image/jpeg:
+        '302':
+          description: Redirect to the report photo stored on Cloudinary
+          headers:
+            Location:
+              required: true
               schema:
                 type: string
-                format: binary
+                format: uri
+          content:
+            text/plain:
+              schema:
+                type: string
         '401':
           description: Unauthorized
           content:
