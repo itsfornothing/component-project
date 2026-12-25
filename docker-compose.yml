@@ -16,8 +16,6 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db-init/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
-    ports:
-      - '5432:5432'
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-civiclink}']
       interval: 5s
@@ -53,6 +51,11 @@ services:
     ports:
       - '1025:1025'
       - '8025:8025'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8025/livez || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - civiclink-network
 
@@ -81,7 +84,7 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://localhost:3001/health || exit 1']
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3001/health || exit 1']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -111,7 +114,7 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://localhost:3002/health || exit 1']
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3002/health || exit 1']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -141,7 +144,7 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://localhost:3003/health || exit 1']
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3003/health || exit 1']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -169,7 +172,7 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://localhost:3004/health || exit 1']
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3004/health || exit 1']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -201,7 +204,7 @@ services:
       mailpit:
         condition: service_started
     healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://localhost:3005/health || exit 1']
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3005/health || exit 1']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -228,7 +231,7 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://localhost:3006/health || exit 1']
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3006/health || exit 1']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -257,7 +260,7 @@ services:
       analytics-service:
         condition: service_healthy
     healthcheck:
-      test: ['CMD-SHELL', 'wget -qO- http://localhost/healthz || exit 1']
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1/healthz || exit 1']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -272,6 +275,32 @@ services:
     container_name: civiclink-web-frontend
     ports:
       - '3000:8080'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8080/ >/dev/null || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - civiclink-network
+
+  load-tools:
+    profiles: [tools]
+    build:
+      context: ./scripts
+      dockerfile: Dockerfile
+    container_name: civiclink-load-tools
+    environment:
+      ISSUE_DATABASE_URL: postgresql://issue_svc:${ISSUE_DB_PASSWORD:-changeme}@postgres:5432/issue_db
+      ANALYTICS_DATABASE_URL: postgresql://analytics_svc:${ANALYTICS_DB_PASSWORD:-changeme}@postgres:5432/analytics_db
+      API_BASE_URL: http://api-gateway
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@civiclink.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin1234!}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api-gateway:
+        condition: service_healthy
     networks:
       - civiclink-network
 

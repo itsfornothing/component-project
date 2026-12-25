@@ -4,10 +4,26 @@ import { setUnauthorizedHandler } from '../services/api.js';
 
 const AuthContext = createContext(null);
 
-function decodeJwtPayload(token) {
+/**
+ * Decode the payload segment of a JWT without verifying its signature.
+ * Accepts base64url-encoded segments with or without `=` padding.
+ *
+ * @param {string} token
+ * @returns {Object|null}
+ */
+export function decodeJwtPayload(token) {
   try {
-    const base64 = token.split('.')[1];
-    const json = atob(base64.replace(/-/g, '+').replace(/_/g, '/'));
+    const part = token.split('.')[1];
+    if (!part) return null;
+
+    let base64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    while (base64.length % 4 !== 0) {
+      base64 += '=';
+    }
+
+    const binary = atob(base64);
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const json = new TextDecoder().decode(bytes);
     return JSON.parse(json);
   } catch {
     return null;

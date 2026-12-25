@@ -82,65 +82,67 @@ describe('processOnce', () => {
     expect(insertCall[1]).toEqual(['test-event-id-456']);
   });
 
-  /**
-   * **Property 4: Event Idempotency (library level)**
-   * **Validates: Requirements 25.2**
-   *
-   * When processOnce is invoked N times for the same eventId,
-   * the side-effect function fn is called exactly once.
-   */
-  it('Property 4: processOnce calls fn exactly once for duplicate eventId', async () => {
-    fc.assert(
-      fc.asyncProperty(fc.integer({ min: 2, max: 10 }), async (n) => {
-        // Setup
-        let callCount = 0;
-        const mockPool = {
-          connect: jest.fn().mockResolvedValue({
-            query: jest.fn().mockImplementation(async (sql, params) => {
-              if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
-                return {};
-              }
-              if (sql.includes('INSERT INTO processed_events')) {
-                callCount++;
-                if (callCount === 1) {
-                  // First call succeeds
-                  return { rowCount: 1, rows: [{ event_id: params[0] }] };
-                } else {
-                  // Subsequent calls are conflicts
-                  return { rowCount: 0 };
+  describe('Feature: civic-link, Property 4: Event idempotency', () => {
+    /**
+     * **Property 4: Event idempotency (library level)**
+     * **Validates: Requirements 25.2**
+     *
+     * When processOnce is invoked N times for the same eventId,
+     * the side-effect function fn is called exactly once.
+     */
+    it('processOnce calls fn exactly once for duplicate eventId', async () => {
+      fc.assert(
+        fc.asyncProperty(fc.integer({ min: 2, max: 10 }), async (n) => {
+          // Setup
+          let callCount = 0;
+          const mockPool = {
+            connect: jest.fn().mockResolvedValue({
+              query: jest.fn().mockImplementation(async (sql, params) => {
+                if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
+                  return {};
                 }
-              }
-              return {};
+                if (sql.includes('INSERT INTO processed_events')) {
+                  callCount++;
+                  if (callCount === 1) {
+                    // First call succeeds
+                    return { rowCount: 1, rows: [{ event_id: params[0] }] };
+                  } else {
+                    // Subsequent calls are conflicts
+                    return { rowCount: 0 };
+                  }
+                }
+                return {};
+              }),
+              release: jest.fn(),
             }),
-            release: jest.fn(),
-          }),
-        };
+          };
 
-        const envelope = { eventId: 'unique-event-id' };
-        let fnCallCount = 0;
-        const fn = jest.fn().mockImplementation(async () => {
-          fnCallCount++;
-        });
+          const envelope = { eventId: 'unique-event-id' };
+          let fnCallCount = 0;
+          const fn = jest.fn().mockImplementation(async () => {
+            fnCallCount++;
+          });
 
-        // Run processOnce N times
-        const results = [];
-        for (let i = 0; i < n; i++) {
-          const result = await processOnce(mockPool, envelope, fn);
-          results.push(result);
-        }
+          // Run processOnce N times
+          const results = [];
+          for (let i = 0; i < n; i++) {
+            const result = await processOnce(mockPool, envelope, fn);
+            results.push(result);
+          }
 
-        // Assert fn called exactly once
-        expect(fnCallCount).toBe(1);
+          // Assert fn called exactly once
+          expect(fnCallCount).toBe(1);
 
-        // Assert exactly one 'processed' result
-        const processedCount = results.filter((r) => r === 'processed').length;
-        expect(processedCount).toBe(1);
+          // Assert exactly one 'processed' result
+          const processedCount = results.filter((r) => r === 'processed').length;
+          expect(processedCount).toBe(1);
 
-        // Assert remaining results are 'duplicate'
-        const duplicateCount = results.filter((r) => r === 'duplicate').length;
-        expect(duplicateCount).toBe(n - 1);
-      }),
-      { numRuns: 100 }
-    );
+          // Assert remaining results are 'duplicate'
+          const duplicateCount = results.filter((r) => r === 'duplicate').length;
+          expect(duplicateCount).toBe(n - 1);
+        }),
+        { numRuns: 100 }
+      );
+    });
   });
 });

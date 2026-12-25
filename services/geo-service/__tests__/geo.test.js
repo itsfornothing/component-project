@@ -19,6 +19,7 @@ const { startPostgres } = require('@civic-link/service-kit/test-utils');
 const { runMigrations } = require('@civic-link/service-kit');
 const { createAuth } = require('@civic-link/auth-middleware');
 const { makeTestKeys } = require('@civic-link/auth-middleware/test-utils');
+const { validate } = require('@civic-link/event-contracts');
 const { createApp } = require('../src/app');
 const { validateCoordinates } = require('../src/services/validate.service');
 const { parseBbox, loadConfig } = require('../src/config');
@@ -755,7 +756,9 @@ describe('handleReportSubmitted (consumer)', () => {
     await handleReportSubmitted({ pool, envelope: submittedEnv });
 
     const row = await pool.query(
-      'SELECT status, category, address_text FROM report_locations WHERE report_id = $1',
+      `SELECT status, category, address_text,
+              ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lng
+       FROM report_locations WHERE report_id = $1`,
       [reportId]
     );
     // Status should still be Assigned (not reset to Submitted)
@@ -763,6 +766,8 @@ describe('handleReportSubmitted (consumer)', () => {
     // But spatial/metadata fields should be filled
     expect(row.rows[0].category).toBe('Drainage');
     expect(row.rows[0].address_text).toBe('Some Road');
+    expect(parseFloat(row.rows[0].lat)).toBeCloseTo(20, 4);
+    expect(parseFloat(row.rows[0].lng)).toBeCloseTo(20, 4);
   });
 });
 
@@ -952,6 +957,63 @@ describe('GET /geo/nearby (API)', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(422);
     expect(res).toSatisfyApiSpec();
+  });
+
+  it('accepts radius=0 (OpenAPI minimum 0)', async () => {
+    const res = await request(app)
+      .get('/geo/nearby')
+      .query({ lat: 10, lng: 10, radius: 0 })
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res).toSatisfyApiSpec();
+  });
+
+  it('returns 422 for negative or non-numeric radius/limit values', async () => {
+    const badQueries = [
+      { lat: 51.5, lng: -0.1, radius: -1 },
+      { lat: 51.5, lng: -0.1, radius: 'abc' },
+      { lat: 51.5, lng: -0.1, radius: 1000, limit: 0 },
+      { lat: 51.5, lng: -0.1, radius: 1000, limit: 1.5 },
+      { lat: 51.5, lng: -0.1, radius: 1000, limit: 'abc' },
+      { lat: 'Infinity', lng: -0.1, radius: 1000 },
+    ];
+    for (const query of badQueries) {
+      const res = await request(app)
+        .get('/geo/nearby')
+        .query(query)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(422);
+      expect(res).toSatisfyApiSpec();
+    }
+  });
+
+  it('defaults limit to 100 and honors explicit limit', async () => {
+    await pool.query(
+      `INSERT INTO report_locations (report_id, geom, category, status)
+       SELECT gen_random_uuid(),
+              ST_SetSRID(ST_MakePoint(10, 10), 4326)::geography,
+              'NearbyLimitTest',
+              'Submitted'
+       FROM generate_series(1, 105)`
+    );
+
+    try {
+      const defaultRes = await request(app)
+        .get('/geo/nearby')
+        .query({ lat: 10, lng: 10, radius: 1000 })
+        .set('Authorization', `Bearer ${token}`);
+      expect(defaultRes.status).toBe(200);
+      expect(defaultRes.body.results).toHaveLength(100);
+
+      const limitedRes = await request(app)
+        .get('/geo/nearby')
+        .query({ lat: 10, lng: 10, radius: 1000, limit: 3 })
+        .set('Authorization', `Bearer ${token}`);
+      expect(limitedRes.status).toBe(200);
+      expect(limitedRes.body.results).toHaveLength(3);
+    } finally {
+      await pool.query("DELETE FROM report_locations WHERE category = 'NearbyLimitTest'");
+    }
   });
 
   it('requires authentication', async () => {
@@ -1226,11 +1288,57 @@ describe('GET /geo/markers (API)', () => {
     expect(marker).toHaveProperty('latitude');
     expect(marker).toHaveProperty('longitude');
     expect(marker).toHaveProperty('status');
+    expect(marker).toHaveProperty('category', 'Roads');
   });
 
   it('is public — no auth required', async () => {
     const res = await request(app).get('/geo/markers');
     expect(res.status).toBe(200);
+  });
+
+  it('returns 422 for malformed/out-of-range bbox', async () => {
+    for (const bbox of ['not-a-bbox', '-200,0,10,10', '10,10,0,0', '1,2,3']) {
+      const res = await request(app).get('/geo/markers').query({ bbox });
+      expect(res.status).toBe(422);
+      expect(res).toSatisfyApiSpec();
+    }
+  });
+
+  it('validates marker limit and defaults to 500 with max 500', async () => {
+    for (const limit of [0, -1, 1.5, 'abc']) {
+      const res = await request(app).get('/geo/markers').query({ limit });
+      expect(res.status).toBe(422);
+      expect(res).toSatisfyApiSpec();
+    }
+
+    const overMax = await request(app).get('/geo/markers').query({ limit: 501 });
+    expect(overMax.status).toBe(422);
+    expect(overMax).toSatisfyApiSpec();
+
+    await pool.query(
+      `INSERT INTO report_locations (report_id, geom, category, status)
+       SELECT gen_random_uuid(),
+              ST_SetSRID(ST_MakePoint(10, 10), 4326)::geography,
+              'MarkerLimitTest',
+              'Submitted'
+       FROM generate_series(1, 505)`
+    );
+
+    try {
+      const defaultRes = await request(app)
+        .get('/geo/markers')
+        .query({ category: 'MarkerLimitTest' });
+      expect(defaultRes.status).toBe(200);
+      expect(defaultRes.body.markers).toHaveLength(500);
+
+      const limitedRes = await request(app)
+        .get('/geo/markers')
+        .query({ category: 'MarkerLimitTest', limit: 2 });
+      expect(limitedRes.status).toBe(200);
+      expect(limitedRes.body.markers).toHaveLength(2);
+    } finally {
+      await pool.query("DELETE FROM report_locations WHERE category = 'MarkerLimitTest'");
+    }
   });
 });
 
@@ -1275,7 +1383,7 @@ describe('Feature: civic-link, Property 9: Reverse geocoding cache hit consisten
       ),
       { numRuns: 100 }
     );
-  });
+  }, 120000);
 });
 
 // ---------------------------------------------------------------------------
@@ -1288,51 +1396,47 @@ describe('Feature: civic-link, Property 10: Marker data currency', () => {
    * For any sequence of status_changed events (possibly out of order), the
    * marker shows the status from the event with the latest occurredAt.
    */
-  it('marker status equals the status from the event with the latest occurredAt', async () => {
+  it('marker data equals latest event status and keeps submitted geometry, for any arrival order', async () => {
     const statuses = ['Submitted', 'Assigned', 'InProgress', 'Resolved'];
+    const baseTime = new Date('2024-06-01T00:00:00Z').getTime();
+    const latitude = 51.5;
+    const longitude = -0.1;
+    const addressText = '10 Test Street';
+    const category = 'Roads';
 
     await fc.assert(
       fc.asyncProperty(
-        // Generate a list of at least 2 status events with distinct timestamps
-        fc.array(
-          fc.record({
-            toStatus: fc.constantFrom(...statuses),
-            // Timestamps spread over a range to ensure ordering
-            offsetMs: fc.integer({ min: 0, max: 100000 }),
-          }),
-          { minLength: 2, maxLength: 6 }
-        ),
-        fc.shuffledSubarray(
-          Array.from({ length: 6 }, (_, i) => i),
-          { minLength: 2 }
-        ),
-        async (events, _shuffleOrder) => {
+        fc.array(fc.constantFrom(...statuses), { minLength: 2, maxLength: 6 }),
+        fc.uniqueArray(fc.integer({ min: 0, max: 100000 }), {
+          minLength: 6,
+          maxLength: 6,
+        }),
+        fc.shuffledSubarray([0, 1, 2, 3, 4, 5, 6], { minLength: 7, maxLength: 7 }),
+        async (eventStatuses, offsets, permutation) => {
           // Clean slate
           await pool.query('DELETE FROM report_locations');
           await pool.query('DELETE FROM processed_events');
 
           const reportId = randomUUID();
-          const baseTime = new Date('2024-06-01T00:00:00Z').getTime();
+          const citizenId = randomUUID();
 
-          // Build envelopes with distinct timestamps
-          const envelopes = events.map((e, i) => {
-            const ts = new Date(baseTime + e.offsetMs + i * 1000).toISOString();
+          // Distinct timestamps guarantee a unique latest event
+          const envelopes = eventStatuses.map((toStatus, i) => {
+            const ts = new Date(baseTime + offsets[i]).toISOString();
+            const data = {
+              reportId,
+              citizenId,
+              fromStatus: 'Submitted',
+              toStatus,
+              changedBy: randomUUID(),
+              viaAssignment: false,
+              note: null,
+            };
+            validate('report.status_changed', data);
             return {
-              envelope: makeEnvelope(
-                'report.status_changed',
-                {
-                  reportId,
-                  citizenId: randomUUID(),
-                  fromStatus: 'Submitted',
-                  toStatus: e.toStatus,
-                  changedBy: randomUUID(),
-                  viaAssignment: false,
-                  note: null,
-                },
-                { occurredAt: ts }
-              ),
+              envelope: makeEnvelope('report.status_changed', data, { occurredAt: ts }),
               occurredAt: ts,
-              toStatus: e.toStatus,
+              toStatus,
             };
           });
 
@@ -1341,36 +1445,51 @@ describe('Feature: civic-link, Property 10: Marker data currency', () => {
             cur.occurredAt > best.occurredAt ? cur : best
           );
 
-          // Apply all in arbitrary (shuffled) order
-          const shuffled = [...envelopes].sort(() => Math.random() - 0.5);
-          for (const e of shuffled) {
-            await handleReportStatusChanged({ pool, envelope: e.envelope });
+          // Apply all in a deterministic fast-check generated permutation
+          const deliveryOrder = permutation.filter((index) => index < envelopes.length);
+          for (const index of deliveryOrder) {
+            await handleReportStatusChanged({ pool, envelope: envelopes[index].envelope });
           }
 
-          // Also apply a report.submitted event (fills geom so marker appears)
+          // A report.submitted arriving afterwards fills spatial data and must
+          // preserve the already-set status instead of resetting to Submitted.
+          const submittedData = {
+            reportId,
+            citizenId,
+            category,
+            title: 'Marker test',
+            latitude,
+            longitude,
+            addressText,
+            createdAt: new Date(baseTime + 200000).toISOString(),
+          };
+          validate('report.submitted', submittedData);
           await handleReportSubmitted({
             pool,
-            envelope: makeEnvelope('report.submitted', {
-              reportId,
-              citizenId: randomUUID(),
-              category: 'Roads',
-              title: 'T',
-              latitude: 51.5,
-              longitude: -0.1,
-              addressText: null,
-              createdAt: new Date().toISOString(),
-            }),
+            envelope: makeEnvelope('report.submitted', submittedData),
           });
 
-          const row = await pool.query('SELECT status FROM report_locations WHERE report_id = $1', [
-            reportId,
-          ]);
+          const { rows: rowResult } = await pool.query(
+            `SELECT report_id, status, category, address_text,
+                    ST_Y(geom::geometry) AS latitude,
+                    ST_X(geom::geometry) AS longitude
+             FROM report_locations WHERE report_id = $1`,
+            [reportId]
+          );
 
-          if (row.rows.length === 0) return false;
-          return row.rows[0].status === winner.toStatus;
+          if (rowResult.length !== 1) return false;
+          const row = rowResult[0];
+          return (
+            row.report_id === reportId &&
+            row.status === winner.toStatus &&
+            row.category === category &&
+            row.address_text === addressText &&
+            Math.abs(row.latitude - latitude) < 1e-9 &&
+            Math.abs(row.longitude - longitude) < 1e-9
+          );
         }
       ),
       { numRuns: 100 }
     );
-  });
+  }, 120000);
 });

@@ -1,0 +1,164 @@
+@startuml Report Status Change Sequence
+!define ACTOR_COLOR #FFE0B2
+!define SERVICE_COLOR #E3F2FD
+!define INFRA_COLOR #F3E5F5
+!define EVENT_COLOR #C8E6C9
+
+skinparam participant {
+  BackgroundColor SERVICE_COLOR
+  BorderColor #1976D2
+}
+
+skinparam actor {
+  BackgroundColor ACTOR_COLOR
+  BorderColor #E65100
+}
+
+skinparam database {
+  BackgroundColor INFRA_COLOR
+  BorderColor #7B1FA2
+}
+
+skinparam queue {
+  BackgroundColor INFRA_COLOR
+  BorderColor #7B1FA2
+}
+
+actor "Officer" as OFFICER #FFE0B2
+participant "Gateway\n(Nginx)" as GW #E1BEE7
+participant "workflow-service" as WF #E3F2FD
+database "workflow_db" as WFDB #F3E5F5
+database "outbox" as OUTBOX #FFF9C4
+participant "relay-loop" as RELAY #E3F2FD
+queue "RabbitMQ\ntopic exchange" as MQ #F3E5F5
+participant "notification-service\nconsumer" as NOTIF #E3F2FD
+database "notification_db" as NOTIFDB #F3E5F5
+participant "nodemailer" as MAILER #E3F2FD
+queue "Mailpit\nSMTP:1025" as MAILPIT #E8F5E9
+
+== Status Transition Request ==
+
+OFFICER -> GW : POST /api/workflow/reports/:id/status\nAuthorization: Bearer <JWT>\n{ toStatus: "Resolved", note: "Fixed" }
+activate GW
+GW -> WF : POST /workflow/reports/:id/status\nAuthorization: Bearer <JWT>\n{ toStatus: "Resolved", note: "Fixed" }
+activate WF
+
+WF -> WF : Verify JWT (via auth-middleware)
+WF -> WF : Extract user ID and role from token
+
+WF -> WFDB : BEGIN TRANSACTION
+activate WFDB
+
+WF -> WFDB : SELECT * FROM report_cache\nWHERE report_id = :id\nFOR UPDATE
+WFDB --> WF : report (current status: InProgress)
+
+WF -> WF : Validate transition\nInProgress → Resolved ✓\nCheck TRANSITIONS map
+
+WF -> WF : Check permission:\nOfficer owns assignment\nOR officer in same department
+
+WF -> WFDB : INSERT INTO status_history\n(report_id, from_status, to_status,\nchanged_by, note, changed_at)\nVALUES (:id, 'InProgress', 'Resolved',\n:userId, 'Fixed', NOW())
+
+WF -> WFDB : UPDATE report_cache\nSET status = 'Resolved'\nWHERE report_id = :id
+
+WF -> WF : Build event envelope:\neventId: uuid.v4()\neventType: report.status_changed\noccurredAt: NOW()\ndata: { reportId, citizenId, fromStatus,\n  toStatus, note, changedBy, viaAssignment: false }
+
+WF -> OUTBOX : INSERT INTO outbox\n(routing_key, payload, created_at)\nVALUES ('report.status_changed',\n<envelope JSON>, NOW())
+
+WFDB --> WF : COMMIT
+deactivate WFDB
+
+WF --> GW : HTTP 200 OK\n{ message: "Status updated" }
+deactivate WF
+GW --> OFFICER : HTTP 200 OK
+deactivate GW
+
+== Asynchronous Event Publishing ==
+
+RELAY -> OUTBOX : SELECT * FROM outbox\nWHERE sent_at IS NULL\nORDER BY id LIMIT 50\nFOR UPDATE SKIP LOCKED
+activate RELAY
+activate OUTBOX
+OUTBOX --> RELAY : [{ id, routing_key, payload }]
+
+RELAY -> MQ : publish(exchange: 'civiclink.events',\nroutingKey: 'report.status_changed',\npayload: <envelope>,\npersistent: true)
+activate MQ
+
+MQ --> RELAY : publisher confirm (ack)
+
+RELAY -> OUTBOX : UPDATE outbox\nSET sent_at = NOW()\nWHERE id = :id
+OUTBOX --> RELAY : updated
+deactivate OUTBOX
+deactivate RELAY
+
+== Event Consumption ==
+
+MQ -> NOTIF : deliver message to queue\nnotification-service.report.status_changed
+activate NOTIF
+
+NOTIF -> NOTIF : Parse envelope\nValidate schema (AJV)
+
+NOTIF -> NOTIFDB : BEGIN TRANSACTION
+activate NOTIFDB
+
+NOTIF -> NOTIFDB : INSERT INTO processed_events\n(event_id, processed_at)\nVALUES (:eventId, NOW())\nON CONFLICT DO NOTHING\nRETURNING event_id
+
+alt Event already processed
+  NOTIFDB --> NOTIF : (no row returned)
+  NOTIF -> NOTIF : Skip side-effects (idempotent)
+  NOTIF -> NOTIFDB : COMMIT
+  NOTIF -> MQ : ACK message
+  deactivate NOTIF
+else Event not yet processed
+  NOTIFDB --> NOTIF : event_id (new row)
+
+  NOTIF -> NOTIF : Check viaAssignment flag\nviaAssignment = false ✓\n(citizen notification allowed)
+
+  NOTIF -> NOTIFDB : SELECT * FROM user_contacts\nWHERE user_id = :citizenId
+  NOTIFDB --> NOTIF : citizen contact (email, full_name)
+
+  NOTIF -> NOTIFDB : INSERT INTO notifications\n(recipient_user_id, type, title, body,\nreport_id, event_id, is_read,\nemail_status, created_at)\nVALUES (:citizenId, 'report_update',\n'Report #:id status changed',\n'Your report is now Resolved: Fixed',\n:reportId, :eventId, FALSE,\n'pending', NOW())
+
+  NOTIFDB --> NOTIF : notification created
+  NOTIF -> NOTIFDB : COMMIT
+  deactivate NOTIFDB
+
+  NOTIF -> MQ : ACK message
+  deactivate MQ
+
+  == Email Delivery (Asynchronous) ==
+
+  NOTIF -> NOTIF : setImmediate(() => sendEmail())
+  activate NOTIF
+
+  NOTIF -> NOTIF : Load template:\ntemplates/report.status_changed.txt\nSubstitute {{variables}}
+
+  NOTIF -> MAILER : sendMail({\n  from: 'CivicLink <noreply@civiclink.local>',\n  to: citizen.email,\n  subject: 'Report #:id status changed',\n  text: rendered template\n})
+  activate MAILER
+
+  MAILER -> MAILPIT : SMTP: MAIL FROM, RCPT TO, DATA
+  activate MAILPIT
+  MAILPIT --> MAILER : 250 OK
+  deactivate MAILPIT
+
+  MAILER --> NOTIF : success
+  deactivate MAILER
+
+  NOTIF -> NOTIFDB : UPDATE notifications\nSET email_status = 'sent',\nemail_attempts = 1\nWHERE id = :notificationId
+  activate NOTIFDB
+  NOTIFDB --> NOTIF : updated
+  deactivate NOTIFDB
+
+  deactivate NOTIF
+end
+
+note over OFFICER, MAILPIT
+  Total flow: Officer → Gateway → workflow-service → outbox → relay → 
+  RabbitMQ → notification-service → SMTP → Mailpit
+  
+  Guarantees:
+  - At-least-once event delivery (transactional outbox)
+  - Idempotent consumption (processed_events guard)
+  - Email retry on transient failure (background job)
+  - No blocking: SMTP failure does not nack message
+end note
+
+@enduml

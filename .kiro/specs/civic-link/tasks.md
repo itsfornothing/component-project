@@ -273,7 +273,7 @@ Every property test is tagged `Feature: civic-link, Property N: <text>` and runs
   - *Acceptance:* tests: map click updates form lat/lng; reverse-geocode call debounced (not on every pixel); category list loaded from API; form posts multipart data with correct field names; 404 response renders friendly message.
   - *Requirements: 21.1, 6.5, 13.7*
 
-- [ ] 22. `web-frontend` — officer and admin pages
+- [x] 22. `web-frontend` — officer and admin pages
   - `OfficerQueuePage`: `GET /api/workflow/queue`; paginated report list.
   - `AdminDepartmentsPage`: list (`GET /api/departments`), create, edit, delete; show 409 message on delete failure.
   - `AdminUsersPage`: table from `GET /api/users`; role and department filters; **create-user form** (full name, email, password, role officer/admin, department chosen from `GET /api/departments`; `POST /api/users`); per-row department selector and activate/deactivate toggle (both via `PATCH /api/users/:id`).
@@ -282,7 +282,7 @@ Every property test is tagged `Feature: civic-link, Property N: <text>` and runs
   - *Acceptance:* tests: create-user form posts the correct body; officer dropdown populated; assign form calls correct endpoint; status form blocks empty note; only valid transitions offered.
   - *Requirements: 3.1, 3.2, 11.1–11.5, 12.1, 13.1, 13.5, 20.1*
 
-- [ ] 23. `web-frontend` — notifications, analytics, and map pages
+- [x] 23. `web-frontend` — notifications, analytics, and map pages
   - Notification bell in nav header: `GET /api/notifications/unread-count` on mount and every 30 s while logged in; interval cleared on logout.
   - `NotificationsPage`: `GET /api/notifications`; click marks read via `PATCH /api/notifications/:id/read`.
   - `AnalyticsPage` (officer/admin): filter controls for date range, category, department, status; `GET /api/analytics/summary`; summary cards; Recharts `BarChart` (by status) and `PieChart` (by category); Export PDF and Export XLSX buttons — fetch with token as a blob, extract filename from `Content-Disposition`, trigger download via anchor click with an object URL.
@@ -290,7 +290,7 @@ Every property test is tagged `Feature: civic-link, Property N: <text>` and runs
   - *Acceptance:* tests: polling interval set to 30 000 ms and cleared on logout; export triggers blob download with filename; marker rendered with correct CSS class per status; summary cards render from a mocked response.
   - *Requirements: 21.2, 22.1, 22.2, 23.1–23.3*
 
-- [ ] 24. Complete and verify `docker-compose.yml`
+- [x] 24. Complete and verify `docker-compose.yml`
   - Confirm the file defines all eleven components plus an optional `load-tools` service under `profiles: [tools]` (built from `scripts/`, on the same Docker network, with `DATABASE_URL` vars for seeding).
   - Every backend service: `build: { context: ., dockerfile: services/<name>/Dockerfile }`; its own `environment:` block (only the variables it needs — no `env_file`); `depends_on` healthy postgres and rabbitmq; `wget` healthcheck (`interval: 10s`, `retries: 5`).
   - `api-gateway`: `nginx:alpine`; config mounted read-only; port `8080:80`; `depends_on` all six backend services at `service_healthy`.
@@ -300,7 +300,7 @@ Every property test is tagged `Feature: civic-link, Property N: <text>` and runs
   - *Acceptance:* `docker compose config` validates without errors; `docker compose down -v && docker compose up --build -d` brings all containers to running/healthy; `docker compose ps` shows all 11 healthy; `grep -n env_file docker-compose.yml` finds nothing.
   - *Requirements: 28.1–28.6, 30.7, 30.2*
 
-- [ ] 25. Lint and coverage gate
+- [x] 25. Lint and coverage gate
   - Each backend service's `package.json` has Jest config with `testTimeout: 60000`, `collectCoverageFrom: ['src/services/**/*.js']`, and `coverageThreshold: { global: { lines: 70 } }`. Libs use `src/**/*.js`. Business logic lives in `src/services/`; controllers stay thin.
   - Root `npm test` runs lint first (`npm run lint`), then all workspace tests with coverage; exits non-zero on lint error or coverage below 70%.
   - Fill any remaining endpoint coverage gaps: every endpoint has success, 400, 422, 401, 403, and 404 tests where applicable; 503 tests for issue-service (geo unreachable) and workflow-service (issue-service unreachable on assign); `jest-openapi` contract test per endpoint; event payload tests against `libs/event-contracts` schemas.
@@ -308,7 +308,7 @@ Every property test is tagged `Feature: civic-link, Property N: <text>` and runs
   - *Acceptance:* `npm test` exits 0; temporarily deleting one test file triggers a coverage failure; introducing a lint error triggers a lint failure.
   - *Requirements: 27.1–27.3, 27.8–27.10, 30.8*
 
-- [ ] 26. Integration tests (standalone package `tests/integration`)
+- [x] 26. Integration tests (standalone package `tests/integration`)
   - `package.json` deps: `jest`, `testcontainers`, `amqplib`, `pg`, `axios`.
   - Setup: Testcontainers Postgres and RabbitMQ (mount `rabbitmq/definitions.json`); create `workflow_db` and `notification_db`; a stub JWKS HTTP server using `makeTestKeys()`; start workflow-service and notification-service in-process via their `start(config)` exports.
   - Seed state through real events: publish `user.registered` for a citizen and an officer; `report.submitted`; insert a current assignment directly into `workflow_db` to reach `Assigned`.
@@ -319,7 +319,7 @@ Every property test is tagged `Feature: civic-link, Property N: <text>` and runs
   - *Acceptance:* `npm run test:integration` passes on a machine with Docker.
   - *Requirements: 27.4, 25.3–25.5*
 
-- [ ] 27. End-to-end tests (standalone package `tests/e2e`)
+- [x] 27. End-to-end tests (standalone package `tests/e2e`)
   - `package.json` deps: `jest`, `axios`, `form-data`.
   - Helpers: `waitFor(fn, { timeout: 15000, interval: 1000 })` for eventual consistency; Mailpit client over `http://localhost:8025/api/v1`; a small valid PNG generated in-process.
   - All calls go through `http://localhost:8080`.
@@ -339,14 +339,14 @@ Every property test is tagged `Feature: civic-link, Property N: <text>` and runs
   - *Acceptance:* `npm run test:e2e` passes against a fresh `docker compose up --build`.
   - *Requirements: 27.5, 27.6, 30.4*
 
-- [ ] 28. NFR-05 seed and load check
+- [x] 28. NFR-05 seed and load check
   - `scripts/seed-load.js` (runs in `load-tools` container): one `INSERT … SELECT … FROM generate_series(1, 10000)` into `issue_db.reports` (random citizen from a pool of 50, random category, random status, coordinates inside bbox, `created_at` spread over 90 days); matching rows into `analytics_db.report_facts`.
   - `scripts/load-check.js`: logs in as the seeded admin at `http://api-gateway/api/auth/login`; sends 200 requests each to `GET /api/reports?page=1&limit=20` and `GET /api/analytics/reports?page=1&limit=20` with concurrency 20; prints p95; exits non-zero if either p95 > 500 ms.
   - `scripts/Dockerfile`: `node:20-alpine`; installs `pg` and `axios`.
   - *Acceptance:* `npm run seed:load` completes in under 30 s; `npm run load:check` reports p95 ≤ 500 ms on both endpoints.
   - *Requirements: 30.5, 30.5a*
 
-- [ ] 29. Documentation and final verification
+- [x] 29. Documentation and final verification
   - `docs/REUSE.md`: every reused component with purpose and integration interface: Nginx, RabbitMQ, PostgreSQL, PostGIS, Mailpit, Leaflet, react-leaflet, OpenStreetMap tiles, Nominatim, `amqplib`, `ajv`, `ajv-formats`, `jwks-rsa`, `jsonwebtoken`, `bcryptjs`, `multer`, `sharp`, `bottleneck`, `nodemailer`, `pdfkit`, `exceljs`, `pino`, `zod`, `swagger-ui-express`, Recharts, Testcontainers, `fast-check`, Jest, Supertest, `jest-openapi`, Vitest.
   - `docs/DECISIONS.md`: monorepo + npm workspaces; topic exchange; transactional outbox + `processOnce`; RS256 + JWKS; PostGIS for spatial queries; per-service Postgres ownership (S11); `bcryptjs` over native `bcrypt` (S12); `email_status` column for email reliability separation (S4); `viaAssignment` flag (S3); `is_current` assignments; per-field event timestamps in `report_facts`; `event_at` in `officers` for stale-event guard; public `GET /geo/reverse` (S6); unverified `departmentId` on user creation (record as known limitation); every S1–S14 amendment.
   - `docs/diagrams/component-diagram.puml`: all 11 components, lollipop provided interfaces, socket required interfaces, RabbitMQ and PostgreSQL dependencies.
@@ -356,7 +356,7 @@ Every property test is tagged `Feature: civic-link, Property N: <text>` and runs
   - *Acceptance:* all `.puml` files render with the PlantUML CLI; `README.md` contains `admin@civiclink.local / Admin1234!`; from a fresh clone, `cp .env.example .env && docker compose up --build` reaches a healthy stack; then `npm test`, `npm run test:integration`, `npm run test:e2e`, and `npm run load:check` all pass.
   - *Requirements: 29.1–29.6, 26.1, 26.2*
 
-- [ ] 30. UI design system — tokens, glass surfaces, navigation, and ⌘K
+- [x] 30. UI design system — tokens, glass surfaces, navigation, and ⌘K
   - Install `clsx` and `tailwind-merge`; add a `cn(...classes)` helper to `src/utils/cn.js`.
   - Configure `tailwind.config.js` with the design tokens from the Visual Design System section of `design.md` (brand colours, surface/frosted, ink palette, status colours, `backdropBlur.glass`, and shadow variants).
   - Add `src/styles/glass.css` with the `.glass` utility class (backdrop-filter, background, border, shadow) and import it in `src/main.jsx`.
@@ -378,7 +378,7 @@ Every property test is tagged `Feature: civic-link, Property N: <text>` and runs
   - *Acceptance:* visual smoke tests (Vitest + `@testing-library/react`): sidebar renders only role-appropriate groups; active route receives the highlight class; `⌘K` keydown opens the modal; `Escape` closes it; arrow-key navigation moves the highlighted row; typing filters the RECENT list; ⌘N triggers navigation to `/reports/new`; `.glass` class is present on the map overlay and notification drawer.
   - *Requirements: 20.1, 20.2, 22.1, 30.9*
 
-- [ ] 31. UI polish — primary CTA button, hierarchy, accordions, status badges, and cards
+- [x] 31. UI polish — primary CTA button, hierarchy, accordions, status badges, and cards
   - Implement `src/components/CtaButton.jsx`:
     - Props: `label` (rest state text), `hoverLabel` (hover state text), `icon` (defaults to PaperAirplaneIcon), `onClick`, `disabled`, `loading`.
     - On `mouseenter` swap label to `hoverLabel` and add `cta-icon-fly` class to the icon; on `mouseleave` revert both.
@@ -405,9 +405,9 @@ Every property test is tagged `Feature: civic-link, Property N: <text>` and runs
 
 ## Definition of done
 
-- [ ] All 31 tasks checked off with passing acceptance criteria.
-- [ ] Amendments S1–S14 applied to `requirements.md` and `design.md`.
-- [ ] No service imports another service's source code; each service connects only via its own database role.
-- [ ] Every backend service has `openapi.yaml`, Swagger UI at `/docs`, JSON logs with correlation IDs, and `GET /health`.
-- [ ] Stopping `notification-service` does not break report submission; notifications arrive after restart.
-- [ ] Course checklist: ≥5 components, provided/required interfaces documented, reuse documented, composition through gateway and events, integration and unit tests, independent container deployment.
+- [x] All 31 tasks checked off with passing acceptance criteria.
+- [x] Amendments S1–S14 applied to `requirements.md` and `design.md`.
+- [x] No service imports another service's source code; each service connects only via its own database role.
+- [x] Every backend service has `openapi.yaml`, Swagger UI at `/docs`, JSON logs with correlation IDs, and `GET /health`.
+- [x] Stopping `notification-service` does not break report submission; notifications arrive after restart.
+- [x] Course checklist: ≥5 components, provided/required interfaces documented, reuse documented, composition through gateway and events, integration and unit tests, independent container deployment.

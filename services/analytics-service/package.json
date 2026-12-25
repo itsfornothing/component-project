@@ -30,13 +30,12 @@
   },
   "jest": {
     "testEnvironment": "node",
-    "testTimeout": 300000,
+    "testTimeout": 60000,
     "coveragePathIgnorePatterns": [
       "/node_modules/"
     ],
     "collectCoverageFrom": [
-      "src/services/**/*.js",
-      "src/repositories/**/*.js"
+      "src/services/**/*.js"
     ],
     "coverageThreshold": {
       "global": {

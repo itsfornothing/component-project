@@ -1,6 +1,7 @@
 'use strict';
 
 const request = require('supertest');
+const http = require('http');
 const path = require('path');
 const { randomUUID: uuidv4 } = require('crypto');
 const fc = require('fast-check');
@@ -10,11 +11,7 @@ const { createAuth } = require('@civic-link/auth-middleware');
 const { makeTestKeys } = require('@civic-link/auth-middleware/test-utils');
 const { runMigrations } = require('@civic-link/service-kit');
 const { createApp } = require('../src/app');
-const {
-  TRANSITIONS,
-  isValidTransition,
-  changeStatus,
-} = require('../src/services/workflow.service');
+const { TRANSITIONS, changeStatus } = require('../src/services/workflow.service');
 const { handleReportSubmitted } = require('../src/services/report-events.service');
 
 // Load OpenAPI spec for contract testing
@@ -123,23 +120,59 @@ describe('Workflow API', () => {
   describe('Feature: civic-link, Property 1: Status transition validity', () => {
     /**
      * Validates: Requirements 13.1
-     * A transition from→to is accepted iff it appears in TRANSITIONS.
-     * 100 iterations.
+     * For any report status and attempted transition, the real changeStatus
+     * service accepts iff the pair appears in TRANSITIONS and otherwise rejects
+     * with 409 INVALID_TRANSITION. 100 iterations.
      */
-    it('accepts iff in TRANSITIONS map', () => {
-      fc.assert(
-        fc.property(
+    it('changeStatus accepts iff the transition appears in TRANSITIONS', async () => {
+      await fc.assert(
+        fc.asyncProperty(
           fc.constantFrom(...ALL_STATUSES),
           fc.constantFrom(...ALL_STATUSES),
-          (from, to) => {
-            const allowed = TRANSITIONS[from];
-            const expected = Array.isArray(allowed) && allowed.includes(to);
-            expect(isValidTransition(from, to)).toBe(expected);
+          async (fromStatus, toStatus) => {
+            const reportId = uuidv4();
+            const expected =
+              Array.isArray(TRANSITIONS[fromStatus]) && TRANSITIONS[fromStatus].includes(toStatus);
+
+            await pg.pool.query(
+              `INSERT INTO report_cache (report_id, citizen_id, category, status)
+               VALUES ($1, $2, 'Roads', $3)`,
+              [reportId, uuidv4(), fromStatus]
+            );
+
+            try {
+              if (expected) {
+                const row = await changeStatus({
+                  pool: pg.pool,
+                  reportId,
+                  body: { toStatus, note: 'Transition test note' },
+                  user: { sub: adminUserId, role: 'admin' },
+                });
+                expect(row.from_status).toBe(fromStatus);
+                expect(row.to_status).toBe(toStatus);
+              } else {
+                await expect(
+                  changeStatus({
+                    pool: pg.pool,
+                    reportId,
+                    body: { toStatus, note: 'Transition test note' },
+                    user: { sub: adminUserId, role: 'admin' },
+                  })
+                ).rejects.toMatchObject({
+                  status: 409,
+                  code: 'INVALID_TRANSITION',
+                });
+              }
+            } finally {
+              await pg.pool.query('DELETE FROM status_history WHERE report_id = $1', [reportId]);
+              await pg.pool.query(`DELETE FROM outbox WHERE payload->>'reportId' = $1`, [reportId]);
+              await pg.pool.query('DELETE FROM report_cache WHERE report_id = $1', [reportId]);
+            }
           }
         ),
         { numRuns: 100 }
       );
-    });
+    }, 120000);
   });
 
   // ─── Property 2: History completeness ───────────────────────────────────────
@@ -360,10 +393,9 @@ describe('Workflow API', () => {
         .expect(409);
 
       expect(response.body.error.code).toBe('CANNOT_ASSIGN');
-      const { rows } = await pg.pool.query(
-        'SELECT status FROM report_cache WHERE report_id = $1',
-        [reportId]
-      );
+      const { rows } = await pg.pool.query('SELECT status FROM report_cache WHERE report_id = $1', [
+        reportId,
+      ]);
       expect(rows).toHaveLength(1);
       expect(rows[0].status).toBe('Rejected');
     });
@@ -461,6 +493,84 @@ describe('Workflow API', () => {
         .expect(404);
 
       expect(response.body.error.code).toBe('NOT_FOUND');
+    });
+
+    it('422 — when departmentId does not exist', async () => {
+      const reportId = uuidv4();
+      const citizenId = uuidv4();
+      const auth = createAuth({ getKey: testKeys.getKey });
+      const issueHttpClient = makeMockIssueClient({
+        data: { reportId, citizenId, category: 'Roads', status: 'Submitted' },
+      });
+      const localApp = createApp({ pool: pg.pool, auth, config: {}, issueHttpClient });
+
+      const response = await request(localApp)
+        .post(`/workflow/reports/${reportId}/assign`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ departmentId: uuidv4() })
+        .expect(422);
+
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+      expect(response).toSatisfyApiSpec();
+    });
+
+    it('503 — when issue-service request times out', async () => {
+      const reportId = uuidv4();
+      const auth = createAuth({ getKey: testKeys.getKey });
+      const err = new Error('timeout of 5000ms exceeded');
+      err.code = 'ECONNABORTED';
+      const issueHttpClient = makeMockIssueClientError(err);
+      const localApp = createApp({ pool: pg.pool, auth, config: {}, issueHttpClient });
+
+      const response = await request(localApp)
+        .post(`/workflow/reports/${reportId}/assign`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ departmentId: deptId })
+        .expect(503);
+
+      expect(response.body.error.code).toBe('SERVICE_UNAVAILABLE');
+      expect(response).toSatisfyApiSpec();
+    });
+
+    it('201 — forwards the caller Authorization header to issue-service', async () => {
+      const reportId = uuidv4();
+      const citizenId = uuidv4();
+      let receivedAuthorization = null;
+
+      const stub = http.createServer((req, res) => {
+        receivedAuthorization = req.headers.authorization;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            reportId,
+            citizenId,
+            category: 'Roads',
+            status: 'Submitted',
+          })
+        );
+      });
+      await new Promise((resolve) => stub.listen(0, '127.0.0.1', resolve));
+      const { port } = stub.address();
+
+      try {
+        const auth = createAuth({ getKey: testKeys.getKey });
+        const localApp = createApp({
+          pool: pg.pool,
+          auth,
+          config: { issueServiceUrl: `http://127.0.0.1:${port}` },
+        });
+
+        await request(localApp)
+          .post(`/workflow/reports/${reportId}/assign`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ departmentId: deptId })
+          .expect(201);
+
+        expect(receivedAuthorization).toBe(`Bearer ${adminToken}`);
+      } finally {
+        stub.closeAllConnections?.();
+        await new Promise((resolve) => stub.close(resolve));
+      }
     });
 
     it('422 — when officerId is not found in officers table', async () => {
@@ -638,6 +748,67 @@ describe('Workflow API', () => {
       expect(response).toSatisfyApiSpec();
     });
 
+    it('200 — allows an active officer in the same department but not the assignee', async () => {
+      const reportId = uuidv4();
+      const citizenId = uuidv4();
+      const otherOfficerId = uuidv4();
+
+      await pg.pool.query(
+        `INSERT INTO officers (user_id, department_id, is_active)
+         VALUES ($1, $2, TRUE)
+         ON CONFLICT (user_id) DO NOTHING`,
+        [otherOfficerId, deptId]
+      );
+      await pg.pool.query(
+        `INSERT INTO report_cache (report_id, citizen_id, category, status)
+         VALUES ($1, $2, 'Roads', 'Assigned')`,
+        [reportId, citizenId]
+      );
+      await pg.pool.query(
+        `INSERT INTO assignments (report_id, department_id, officer_id, assigned_by, is_current)
+         VALUES ($1, $2, $3, $4, TRUE)`,
+        [reportId, deptId, otherOfficerId, adminUserId]
+      );
+
+      const response = await request(app)
+        .post(`/workflow/reports/${reportId}/status`)
+        .set('Authorization', `Bearer ${officerToken}`)
+        .send({ toStatus: 'InProgress' })
+        .expect(200);
+
+      expect(response.body.to_status).toBe('InProgress');
+      expect(response).toSatisfyApiSpec();
+    });
+
+    it('403 — uses local officers table, not the JWT departmentId claim', async () => {
+      const reportId = uuidv4();
+      const userId = uuidv4();
+      const noOfficerRowToken = testKeys.signToken({
+        sub: userId,
+        role: 'officer',
+        departmentId: deptId,
+      });
+
+      await pg.pool.query(
+        `INSERT INTO report_cache (report_id, citizen_id, category, status)
+         VALUES ($1, $2, 'Roads', 'Assigned')`,
+        [reportId, uuidv4()]
+      );
+      await pg.pool.query(
+        `INSERT INTO assignments (report_id, department_id, officer_id, assigned_by, is_current)
+         VALUES ($1, $2, NULL, $3, TRUE)`,
+        [reportId, deptId, adminUserId]
+      );
+
+      const response = await request(app)
+        .post(`/workflow/reports/${reportId}/status`)
+        .set('Authorization', `Bearer ${noOfficerRowToken}`)
+        .send({ toStatus: 'InProgress' })
+        .expect(403);
+
+      expect(response).toSatisfyApiSpec();
+    });
+
     it('422 — note required when transitioning to Resolved', async () => {
       const reportId = uuidv4();
       const citizenId = uuidv4();
@@ -807,6 +978,37 @@ describe('Workflow API', () => {
       expect(response.body.error.code).toBe('NOT_FOUND');
     });
 
+    it('200 — officer can access history for any report', async () => {
+      const reportId = uuidv4();
+      const citizenId = uuidv4();
+
+      await pg.pool.query(
+        `INSERT INTO report_cache (report_id, citizen_id, category, status)
+         VALUES ($1, $2, 'Roads', 'Assigned')`,
+        [reportId, citizenId]
+      );
+      await pg.pool.query(
+        `INSERT INTO status_history (report_id, from_status, to_status, changed_by)
+         VALUES ($1, 'Submitted', 'Assigned', $2)`,
+        [reportId, adminUserId]
+      );
+
+      const response = await request(app)
+        .get(`/workflow/reports/${reportId}/history`)
+        .set('Authorization', `Bearer ${officerToken}`)
+        .expect(200);
+
+      expect(response.body.history).toHaveLength(1);
+      expect(response.body.history[0].to_status).toBe('Assigned');
+      expect(response).toSatisfyApiSpec();
+    });
+
+    it('401 — without token', async () => {
+      const response = await request(app).get(`/workflow/reports/${uuidv4()}/history`).expect(401);
+
+      expect(response).toSatisfyApiSpec();
+    });
+
     it('200 — citizen can access their own report history', async () => {
       const reportId = uuidv4();
       // Read citizenId from citizenToken payload
@@ -918,6 +1120,36 @@ describe('Workflow API', () => {
       const found = response.body.queue.find((r) => r.report_id === reportId);
       expect(found).toBeDefined();
     });
+
+    it('officer with no local officers row sees only personally assigned reports', async () => {
+      const userId = uuidv4();
+      const token = testKeys.signToken({ sub: userId, role: 'officer', departmentId: deptId });
+      const ownReportId = uuidv4();
+      const deptReportId = uuidv4();
+
+      for (const reportId of [ownReportId, deptReportId]) {
+        await pg.pool.query(
+          `INSERT INTO report_cache (report_id, citizen_id, category, status)
+           VALUES ($1, $2, 'Roads', 'Assigned')`,
+          [reportId, uuidv4()]
+        );
+      }
+      await pg.pool.query(
+        `INSERT INTO assignments (report_id, department_id, officer_id, assigned_by, is_current)
+         VALUES ($1, $2, $3, $4, TRUE),
+                ($5, $2, NULL, $4, TRUE)`,
+        [ownReportId, deptId, userId, adminUserId, deptReportId]
+      );
+
+      const response = await request(app)
+        .get('/workflow/queue')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const ids = response.body.queue.map((r) => r.report_id);
+      expect(ids).toContain(ownReportId);
+      expect(ids).not.toContain(deptReportId);
+    });
   });
 
   // ─── Concurrency test ────────────────────────────────────────────────────────
@@ -989,6 +1221,13 @@ describe('Workflow API', () => {
         [reportId]
       );
       expect(parseInt(rows[0].count, 10)).toBe(1);
+    });
+  });
+
+  describe('OpenAPI docs', () => {
+    it('serves Swagger UI at /docs/', async () => {
+      const response = await request(app).get('/docs/').expect(200);
+      expect(response.text).toMatch(/swagger-ui/i);
     });
   });
 });

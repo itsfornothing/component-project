@@ -132,6 +132,9 @@ async function fetchAddressText(geoClient, latitude, longitude) {
     if (typeof data === 'string' && data.trim() !== '') {
       return data;
     }
+    if (data && typeof data.address === 'string' && data.address.trim() !== '') {
+      return data.address;
+    }
     if (data && typeof data.addressText === 'string' && data.addressText.trim() !== '') {
       return data.addressText;
     }

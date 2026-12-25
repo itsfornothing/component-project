@@ -116,7 +116,7 @@ describe('notification-service – report consumers, delivery, and API', () => {
   // Validates: Requirements 16.1–16.4, 16.5
   // =========================================================================
 
-  describe('Feature: civic-link, Property 7: Notification creation per event (fast-check, ≥100 runs)', () => {
+  describe('Feature: civic-link, Property 7: Notification creation per event', () => {
     /**
      * Validates: Requirements 16.1, 16.2, 16.3, 16.4, 16.5
      */
@@ -350,11 +350,141 @@ describe('notification-service – report consumers, delivery, and API', () => {
   });
 
   // =========================================================================
+  // user.registered welcome email
+  // Validates: Requirements 16.5, 16.8, 16.9
+  // =========================================================================
+
+  describe('user.registered welcome email', () => {
+    it('stores contact, creates notification, and sends the welcome email', async () => {
+      const userId = uuidv4();
+      const email = `welcome-${userId}@example.com`;
+      const sent = [];
+      const captureTransporter = {
+        sendMail: async (mailOptions) => {
+          sent.push(mailOptions);
+          return { messageId: 'welcome-ok' };
+        },
+      };
+
+      const envelope = makeEnvelope('user.registered', {
+        userId,
+        email,
+        fullName: 'Welcome User',
+        role: 'citizen',
+        departmentId: null,
+      });
+
+      await handleUserRegistered({
+        pool: pg.pool,
+        envelope,
+        transporter: captureTransporter,
+      });
+
+      await waitFor(async () => {
+        const { rows } = await pg.pool.query(
+          `SELECT email_status FROM notifications WHERE event_id = $1 AND recipient_user_id = $2`,
+          [envelope.eventId, userId]
+        );
+        return rows.length === 1 && rows[0].email_status === 'sent';
+      }, 5000);
+
+      const { rows: contacts } = await pg.pool.query(
+        `SELECT email, full_name, role, is_active FROM user_contacts WHERE user_id = $1`,
+        [userId]
+      );
+      expect(contacts).toHaveLength(1);
+      expect(contacts[0].email).toBe(email);
+      expect(contacts[0].full_name).toBe('Welcome User');
+      expect(contacts[0].role).toBe('citizen');
+      expect(contacts[0].is_active).toBe(true);
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0].to).toBe(email);
+      expect(sent[0].subject).toMatch(/welcome/i);
+      expect(sent[0].text).toContain('Welcome User');
+      expect(sent[0].text).toContain(email);
+
+      await cleanUser(pg.pool, userId, [envelope.eventId]);
+    });
+  });
+
+  // =========================================================================
+  // Department fan-out excludes inactive/other-department officers
+  // Validates: Requirements 16.3, 16.6
+  // =========================================================================
+
+  describe('report.assigned department fan-out', () => {
+    it('notifies only active officers in the target department', async () => {
+      const citizenId = uuidv4();
+      const activeOfficer = uuidv4();
+      const inactiveOfficer = uuidv4();
+      const otherDeptOfficer = uuidv4();
+      const reportId = uuidv4();
+      const departmentId = uuidv4();
+      const otherDepartmentId = uuidv4();
+
+      await seedContact(pg.pool, {
+        userId: activeOfficer,
+        email: `active-${activeOfficer}@example.com`,
+        fullName: 'Active Officer',
+        role: 'officer',
+        departmentId,
+        isActive: true,
+      });
+      await seedContact(pg.pool, {
+        userId: inactiveOfficer,
+        email: `inactive-${inactiveOfficer}@example.com`,
+        fullName: 'Inactive Officer',
+        role: 'officer',
+        departmentId,
+        isActive: false,
+      });
+      await seedContact(pg.pool, {
+        userId: otherDeptOfficer,
+        email: `other-${otherDeptOfficer}@example.com`,
+        fullName: 'Other Officer',
+        role: 'officer',
+        departmentId: otherDepartmentId,
+        isActive: true,
+      });
+
+      const envelope = makeEnvelope('report.assigned', {
+        reportId,
+        citizenId,
+        departmentId,
+        departmentName: 'Roads',
+        officerId: null,
+        assignedBy: uuidv4(),
+      });
+
+      await handleReportAssigned({
+        pool: pg.pool,
+        envelope,
+        transporter: successTransporter,
+      });
+
+      const { rows } = await pg.pool.query(
+        `SELECT recipient_user_id FROM notifications WHERE type = 'report.assigned' AND report_id = $1`,
+        [reportId]
+      );
+      const recipients = rows.map((r) => r.recipient_user_id);
+      expect(recipients).toContain(activeOfficer);
+      expect(recipients).not.toContain(inactiveOfficer);
+      expect(recipients).not.toContain(otherDeptOfficer);
+
+      await cleanUser(pg.pool, citizenId, [envelope.eventId]);
+      await cleanUser(pg.pool, activeOfficer, []);
+      await cleanUser(pg.pool, inactiveOfficer, []);
+      await cleanUser(pg.pool, otherDeptOfficer, []);
+    });
+  });
+
+  // =========================================================================
   // Property 4 — idempotency at service level
   // Validates: Requirements 16.7
   // =========================================================================
 
-  describe('Feature: civic-link, Property 4: Event idempotency (fast-check, ≥100 runs)', () => {
+  describe('Feature: civic-link, Property 4: Event idempotency', () => {
     /**
      * Validates: Requirements 16.7
      */
@@ -612,12 +742,33 @@ describe('notification-service – report consumers, delivery, and API', () => {
       });
 
       expect(outcome.skipped).toBe(true);
+      expect(outcome.result).toBe('processed');
 
       const { rows } = await pg.pool.query(
         `SELECT id FROM notifications WHERE recipient_user_id = $1 AND type = 'report.status_changed'`,
         [citizenId]
       );
       expect(rows.length).toBe(0);
+
+      // The suppressed event is still marked processed so redelivery is idempotent
+      const { rows: processedRows } = await pg.pool.query(
+        `SELECT event_id FROM processed_events WHERE event_id = $1`,
+        [envelope.eventId]
+      );
+      expect(processedRows).toHaveLength(1);
+
+      const redelivery = await handleReportStatusChanged({
+        pool: pg.pool,
+        envelope,
+        transporter: successTransporter,
+      });
+      expect(redelivery).toEqual({ result: 'duplicate', skipped: true });
+
+      const { rows: stillZero } = await pg.pool.query(
+        `SELECT id FROM notifications WHERE recipient_user_id = $1 AND type = 'report.status_changed'`,
+        [citizenId]
+      );
+      expect(stillZero).toHaveLength(0);
 
       await cleanUser(pg.pool, citizenId, [envelope.eventId]);
       await pg.pool.query('DELETE FROM report_citizen_map WHERE report_id = $1', [reportId]);
@@ -680,6 +831,61 @@ describe('notification-service – report consumers, delivery, and API', () => {
       expect(assignedRows.length).toBe(1);
 
       // cleanup
+      await cleanUser(pg.pool, citizenId, [statusEnvelope.eventId, assignedEnvelope.eventId]);
+      await cleanUser(pg.pool, officerId, []);
+      await pg.pool.query('DELETE FROM report_citizen_map WHERE report_id = $1', [reportId]);
+    });
+
+    it('suppresses citizen notification when report.assigned arrives before report.status_changed', async () => {
+      const citizenId = uuidv4();
+      const officerId = uuidv4();
+      const reportId = uuidv4();
+      const departmentId = uuidv4();
+
+      const assignedEnvelope = makeEnvelope('report.assigned', {
+        reportId,
+        citizenId,
+        departmentId,
+        departmentName: 'Water',
+        officerId,
+        assignedBy: uuidv4(),
+      });
+
+      const statusEnvelope = makeEnvelope('report.status_changed', {
+        reportId,
+        citizenId,
+        fromStatus: 'Submitted',
+        toStatus: 'Assigned',
+        changedBy: uuidv4(),
+        note: null,
+        viaAssignment: true,
+      });
+
+      await handleReportAssigned({
+        pool: pg.pool,
+        envelope: assignedEnvelope,
+        transporter: successTransporter,
+      });
+      const statusOutcome = await handleReportStatusChanged({
+        pool: pg.pool,
+        envelope: statusEnvelope,
+        transporter: successTransporter,
+      });
+
+      expect(statusOutcome).toEqual({ result: 'processed', skipped: true });
+
+      const { rows: scRows } = await pg.pool.query(
+        `SELECT id FROM notifications WHERE recipient_user_id = $1 AND type = 'report.status_changed'`,
+        [citizenId]
+      );
+      expect(scRows).toHaveLength(0);
+
+      const { rows: assignedRows } = await pg.pool.query(
+        `SELECT id FROM notifications WHERE recipient_user_id = $1 AND type = 'report.assigned'`,
+        [citizenId]
+      );
+      expect(assignedRows).toHaveLength(1);
+
       await cleanUser(pg.pool, citizenId, [statusEnvelope.eventId, assignedEnvelope.eventId]);
       await cleanUser(pg.pool, officerId, []);
       await pg.pool.query('DELETE FROM report_citizen_map WHERE report_id = $1', [reportId]);
@@ -794,6 +1000,103 @@ describe('notification-service – report consumers, delivery, and API', () => {
       expect(afterRows[0].email_attempts).toBe(1);
 
       await cleanUser(pg.pool, citizenId, []);
+    });
+
+    it('retry query selects only eligible rows: old enough, attempts<10, pending/failed', async () => {
+      const userId = uuidv4();
+      const email = `retry-eligibility-${userId}@example.com`;
+      await seedContact(pg.pool, {
+        userId,
+        email,
+        fullName: 'Retry Eligibility User',
+        role: 'citizen',
+        departmentId: null,
+        isActive: true,
+      });
+
+      const insertNotification = async (title, emailStatus, attempts, createdAtSql) => {
+        const { rows } = await pg.pool.query(
+          `INSERT INTO notifications
+             (recipient_user_id, type, title, body, email_status, email_attempts, created_at)
+           VALUES ($1, 'test', $2, 'Body', $3, $4, ${createdAtSql})
+           RETURNING id`,
+          [userId, title, emailStatus, attempts]
+        );
+        return rows[0].id;
+      };
+
+      await insertNotification('eligible-pending', 'pending', 0, "NOW() - INTERVAL '60 seconds'");
+      await insertNotification('eligible-failed', 'failed', 9, "NOW() - INTERVAL '60 seconds'");
+      await insertNotification('maxed-out', 'pending', 10, "NOW() - INTERVAL '60 seconds'");
+      await insertNotification('too-fresh', 'pending', 0, "NOW() - INTERVAL '5 seconds'");
+      await insertNotification('already-sent', 'sent', 0, "NOW() - INTERVAL '60 seconds'");
+
+      const subjects = [];
+      const trackingTransporter = {
+        sendMail: async (mailOptions) => {
+          subjects.push(mailOptions.subject);
+          return { messageId: 'ok' };
+        },
+      };
+
+      await retryPendingEmails(pg.pool, trackingTransporter, 100);
+
+      expect(subjects).toHaveLength(2);
+      expect(subjects).toEqual(
+        expect.arrayContaining(['Notification: eligible-pending', 'Notification: eligible-failed'])
+      );
+
+      const { rows } = await pg.pool.query(
+        `SELECT title, email_status, email_attempts FROM notifications WHERE recipient_user_id = $1`,
+        [userId]
+      );
+      const byTitle = Object.fromEntries(rows.map((r) => [r.title, r]));
+      expect(byTitle['eligible-pending'].email_status).toBe('sent');
+      expect(byTitle['eligible-pending'].email_attempts).toBe(1);
+      expect(byTitle['eligible-failed'].email_status).toBe('sent');
+      expect(byTitle['eligible-failed'].email_attempts).toBe(10);
+      expect(byTitle['maxed-out'].email_status).toBe('pending');
+      expect(byTitle['maxed-out'].email_attempts).toBe(10);
+      expect(byTitle['too-fresh'].email_status).toBe('pending');
+      expect(byTitle['too-fresh'].email_attempts).toBe(0);
+      expect(byTitle['already-sent'].email_status).toBe('sent');
+      expect(byTitle['already-sent'].email_attempts).toBe(0);
+
+      await cleanUser(pg.pool, userId, []);
+    });
+
+    it('retry job processes at most 10 rows per run by default', async () => {
+      const userId = uuidv4();
+      await seedContact(pg.pool, {
+        userId,
+        email: `retry-limit-${userId}@example.com`,
+        fullName: 'Retry Limit User',
+        role: 'citizen',
+        departmentId: null,
+        isActive: true,
+      });
+
+      for (let i = 0; i < 12; i++) {
+        await pg.pool.query(
+          `INSERT INTO notifications
+             (recipient_user_id, type, title, body, email_status, email_attempts, created_at)
+           VALUES ($1, 'test', $2, 'Body', 'pending', 0, NOW() - INTERVAL '60 seconds')`,
+          [userId, `batch-${i}`]
+        );
+      }
+
+      await retryPendingEmails(pg.pool, successTransporter);
+
+      const { rows } = await pg.pool.query(
+        `SELECT email_status, COUNT(*)::int AS count
+         FROM notifications WHERE recipient_user_id = $1 GROUP BY email_status`,
+        [userId]
+      );
+      const byStatus = Object.fromEntries(rows.map((r) => [r.email_status, r.count]));
+      expect(byStatus.sent).toBe(10);
+      expect(byStatus.pending).toBe(2);
+
+      await cleanUser(pg.pool, userId, []);
     });
   });
 
@@ -925,6 +1228,56 @@ describe('notification-service – report consumers, delivery, and API', () => {
         expect(res.status).toBe(422);
         expect(res.body.error.code).toBe('VALIDATION_ERROR');
       });
+
+      it('returns 422 when page exceeds the OpenAPI maximum', async () => {
+        const token = tokenFor(uuidv4());
+        const res = await supertest(app)
+          .get('/notifications?page=1000001')
+          .set('Authorization', `Bearer ${token}`);
+
+        expect(res.status).toBe(422);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      });
+
+      it('returns only own notifications newest first with pagination', async () => {
+        const userId = uuidv4();
+        const otherUserId = uuidv4();
+        const token = tokenFor(userId);
+
+        const now = Date.now();
+        const insert = async (recipient, title, createdAt) => {
+          await pg.pool.query(
+            `INSERT INTO notifications (recipient_user_id, type, title, body, created_at)
+             VALUES ($1, 'test', $2, 'Body', $3)`,
+            [recipient, title, new Date(createdAt).toISOString()]
+          );
+        };
+        await insert(userId, 'oldest', now - 3000);
+        await insert(userId, 'middle', now - 2000);
+        await insert(userId, 'newest', now - 1000);
+        await insert(otherUserId, 'other-user', now);
+
+        const page1 = await supertest(app)
+          .get('/notifications?page=1&limit=2')
+          .set('Authorization', `Bearer ${token}`);
+        expect(page1.status).toBe(200);
+        expect(page1.body.notifications.map((n) => n.title)).toEqual(['newest', 'middle']);
+
+        const page2 = await supertest(app)
+          .get('/notifications?page=2&limit=2')
+          .set('Authorization', `Bearer ${token}`);
+        expect(page2.status).toBe(200);
+        expect(page2.body.notifications.map((n) => n.title)).toEqual(['oldest']);
+
+        const allTitles = [...page1.body.notifications, ...page2.body.notifications].map(
+          (n) => n.title
+        );
+        expect(allTitles).not.toContain('other-user');
+
+        await pg.pool.query('DELETE FROM notifications WHERE recipient_user_id = ANY($1::uuid[])', [
+          [userId, otherUserId],
+        ]);
+      });
     });
 
     // ── GET /notifications/unread-count ──────────────────────────────────
@@ -946,6 +1299,32 @@ describe('notification-service – report consumers, delivery, and API', () => {
         expect(res.status).toBe(200);
         expect(res.body).toHaveProperty('count');
         expect(typeof res.body.count).toBe('number');
+      });
+
+      it('counts only the caller unread notifications exactly', async () => {
+        const userId = uuidv4();
+        const otherUserId = uuidv4();
+        const token = tokenFor(userId);
+
+        await pg.pool.query(
+          `INSERT INTO notifications (recipient_user_id, type, title, body, is_read)
+           VALUES ($1, 'test', 'unread-1', 'Body', FALSE),
+                  ($1, 'test', 'unread-2', 'Body', FALSE),
+                  ($1, 'test', 'read-1', 'Body', TRUE),
+                  ($2, 'test', 'other-unread', 'Body', FALSE)`,
+          [userId, otherUserId]
+        );
+
+        const res = await supertest(app)
+          .get('/notifications/unread-count')
+          .set('Authorization', `Bearer ${token}`);
+
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ count: 2 });
+
+        await pg.pool.query('DELETE FROM notifications WHERE recipient_user_id = ANY($1::uuid[])', [
+          [userId, otherUserId],
+        ]);
       });
     });
 
@@ -976,6 +1355,19 @@ describe('notification-service – report consumers, delivery, and API', () => {
 
         expect(res.status).toBe(200);
         expect(res.body.success).toBe(true);
+
+        const { rows: updatedRows } = await pg.pool.query(
+          'SELECT is_read FROM notifications WHERE id = $1',
+          [notifId]
+        );
+        expect(updatedRows[0].is_read).toBe(true);
+
+        const countRes = await supertest(app)
+          .get('/notifications/unread-count')
+          .set('Authorization', `Bearer ${token}`);
+        expect(countRes.body.count).toBe(0);
+
+        await pg.pool.query('DELETE FROM notifications WHERE id = $1', [notifId]);
       });
 
       it("returns 404 when marking another user's notification", async () => {
@@ -997,6 +1389,14 @@ describe('notification-service – report consumers, delivery, and API', () => {
           .set('Authorization', `Bearer ${attackerToken}`);
 
         expect(res.status).toBe(404);
+
+        const { rows: unchanged } = await pg.pool.query(
+          'SELECT is_read FROM notifications WHERE id = $1',
+          [notifId]
+        );
+        expect(unchanged[0].is_read).toBe(false);
+
+        await pg.pool.query('DELETE FROM notifications WHERE id = $1', [notifId]);
       });
 
       it('returns 422 for a malformed notification id instead of a database error', async () => {
@@ -1007,6 +1407,14 @@ describe('notification-service – report consumers, delivery, and API', () => {
 
         expect(res.status).toBe(422);
         expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      });
+    });
+
+    describe('OpenAPI docs', () => {
+      it('serves Swagger UI at /docs/', async () => {
+        const res = await supertest(app).get('/docs/');
+        expect(res.status).toBe(200);
+        expect(res.text).toMatch(/swagger-ui/i);
       });
     });
   });

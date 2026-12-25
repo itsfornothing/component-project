@@ -1,0 +1,163 @@
+@startuml CivicLink Component Diagram
+!define COMPONENT_COLOR #E3F2FD
+!define PROVIDED_COLOR #4CAF50
+!define REQUIRED_COLOR #FF5722
+
+skinparam component {
+  BackgroundColor COMPONENT_COLOR
+  BorderColor #1976D2
+}
+
+skinparam interface {
+  BackgroundColor PROVIDED_COLOR
+  BorderColor #2E7D32
+}
+
+' Custom components
+component "web-frontend\n:3000" as WEB <<React SPA>> #FFF9C4
+component "api-gateway\n:8080" as GW <<Nginx>> #E1BEE7
+component "auth-service\n:3001" as AUTH <<Node.js>>
+component "issue-service\n:3002" as ISSUE <<Node.js>>
+component "geo-service\n:3003" as GEO <<Node.js>>
+component "workflow-service\n:3004" as WF <<Node.js>>
+component "notification-service\n:3005" as NOTIF <<Node.js>>
+component "analytics-service\n:3006" as ANALYTICS <<Node.js>>
+
+' Infrastructure components
+database "PostgreSQL\n:5432" as PG <<PostGIS>>
+queue "RabbitMQ\n:5672" as MQ <<AMQP Broker>>
+component "Mailpit\n:1025/:8025" as MAIL <<SMTP Catcher>>
+
+' Provided interfaces (lollipops)
+interface "IAuth\n(REST)" as IAuth
+interface "IReports\n(REST)" as IReports
+interface "IGeo\n(REST)" as IGeo
+interface "IWorkflow\n(REST)" as IWorkflow
+interface "INotifications\n(REST)" as INotifications
+interface "IAnalytics\n(REST)" as IAnalytics
+interface "user.registered" as EUserReg
+interface "user.updated" as EUserUpd
+interface "report.submitted" as EReportSub
+interface "report.assigned" as EReportAss
+interface "report.status_changed" as EReportStat
+
+' Required interfaces (sockets)
+interface "JWKS" as JWKS
+interface "IGeo.validate" as IGeoVal
+interface "IReports.get" as IReportsGet
+interface "Nominatim" as Nominatim
+interface "SMTP" as SMTP
+
+' Provide relationships
+AUTH -up- IAuth
+AUTH -up- EUserReg
+AUTH -up- EUserUpd
+AUTH -up- JWKS : provides
+
+ISSUE -up- IReports
+ISSUE -up- EReportSub
+
+GEO -up- IGeo
+
+WF -up- IWorkflow
+WF -up- EReportAss
+WF -up- EReportStat
+
+NOTIF -up- INotifications
+
+ANALYTICS -up- IAnalytics
+
+' Require relationships
+GW -down-> IAuth
+GW -down-> IReports
+GW -down-> IGeo
+GW -down-> IWorkflow
+GW -down-> INotifications
+GW -down-> IAnalytics
+
+WEB -right-> GW : HTTP
+
+ISSUE -down-> IGeoVal : validates\ncoordinates
+ISSUE -down-> JWKS : verifies JWT
+
+WF -down-> IReportsGet : fetches\nreport
+WF -down-> JWKS : verifies JWT
+
+NOTIF -down-> JWKS : verifies JWT
+NOTIF -down-> SMTP
+
+ANALYTICS -down-> JWKS : verifies JWT
+
+GEO -down-> Nominatim : reverse\ngeocode
+
+' Event subscriptions
+MQ -down-> EReportSub
+MQ -down-> EReportAss
+MQ -down-> EReportStat
+MQ -down-> EUserReg
+MQ -down-> EUserUpd
+
+EReportSub -down-> WF : consumes
+EReportSub -down-> NOTIF : consumes
+EReportSub -down-> ANALYTICS : consumes
+EReportSub -down-> GEO : consumes
+
+EReportAss -down-> ISSUE : consumes
+EReportAss -down-> NOTIF : consumes
+EReportAss -down-> ANALYTICS : consumes
+
+EReportStat -down-> ISSUE : consumes
+EReportStat -down-> GEO : consumes
+EReportStat -down-> NOTIF : consumes
+EReportStat -down-> ANALYTICS : consumes
+
+EUserReg -down-> WF : consumes
+EUserReg -down-> NOTIF : consumes
+
+EUserUpd -down-> WF : consumes
+EUserUpd -down-> NOTIF : consumes
+
+' Database dependencies
+AUTH -down-> PG : auth_db
+ISSUE -down-> PG : issue_db
+GEO -down-> PG : geo_db\n(PostGIS)
+WF -down-> PG : workflow_db
+NOTIF -down-> PG : notification_db
+ANALYTICS -down-> PG : analytics_db
+
+' RabbitMQ publishers
+AUTH -right-> MQ : publishes
+ISSUE -right-> MQ : publishes
+WF -right-> MQ : publishes
+
+' Mailpit
+SMTP -down-> MAIL
+
+' External service
+Nominatim -[hidden]down-> MAIL
+
+note right of WEB
+  React 18 + Vite
+  Leaflet maps
+  Recharts analytics
+end note
+
+note right of GW
+  Routes by URI prefix
+  CORS headers
+  No authentication logic
+end note
+
+note bottom of MQ
+  Topic exchange: civiclink.events
+  15 consumer queues + 5 DLQs
+  Durable, persistent messages
+end note
+
+note bottom of PG
+  6 databases, per-service roles
+  PostGIS extension in geo_db
+  Transactional outbox pattern
+end note
+
+@enduml

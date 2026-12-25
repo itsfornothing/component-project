@@ -217,3 +217,35 @@
 **Decision:** The Dockerfile declares `ARG VITE_API_BASE_URL` before `RUN npm run build`. The variable is automatically available to `import.meta.env.VITE_API_BASE_URL` during the Vite build (Vite substitutes `VITE_*` env vars at build time). The `docker-compose.yml` passes `args: { VITE_API_BASE_URL: http://localhost:8080 }` for local development.
 
 **Rationale:** No change to `vite.config.js` is needed. The standard Vite `VITE_*` prefix convention handles injection automatically. The ARG is scoped to the build stage and not persisted in the runtime image.
+
+---
+
+### ADR-020: Cross-cutting service standards (task — service standards verification)
+
+**Context:** All six backend services must have consistent observability, documentation, and health check patterns as per Requirements 30.6, 30.4, and 26.1-26.3.
+
+**Decision:** Every backend service (auth-service, issue-service, geo-service, workflow-service, notification-service, analytics-service) implements:
+
+1. An `openapi.yaml` file in the service root documenting all endpoints
+2. Swagger UI mounted at `GET /docs` using `swagger-ui-express`
+3. JSON structured logging via `pino` from `libs/service-kit` with the `logger(serviceName)` factory
+4. Correlation ID middleware via `correlationId()` from `libs/service-kit` that reads/generates `X-Correlation-ID` headers
+5. A `GET /health` endpoint returning `{ status: 'ok' }` via `healthRouter()` from `libs/service-kit`
+
+**Verification:** A verification script (`scripts/verify-service-standards.js`) checks each service for these components and confirms they are correctly wired up in the Express app.
+
+**Alternatives:**
+
+- Different documentation strategies per service (Swagger, Postman, raw markdown)
+- Text-based logging with custom formatting
+- Service-specific health check implementations
+
+**Rationale:**
+
+- Standardizing on `libs/service-kit` eliminates duplication and ensures consistent patterns
+- `pino` JSON logs are machine-parsable and integrate well with log aggregation systems
+- Correlation IDs enable distributed tracing across service boundaries
+- OpenAPI provides machine-readable API documentation that can be tested with `jest-openapi`
+- Swagger UI gives developers and testers immediate interactive API exploration without needing external tools
+- The `/health` endpoint enables Docker healthchecks and orchestrator liveness probes
+- Consistent patterns reduce cognitive load when moving between services

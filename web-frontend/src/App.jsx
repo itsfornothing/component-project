@@ -1,31 +1,26 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
+import AppLayout from './components/AppLayout.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import CitizenDashboard from './pages/CitizenDashboard.jsx';
 import NewReportPage from './pages/NewReportPage.jsx';
 import ReportDetailPage from './pages/ReportDetailPage.jsx';
-function OfficerQueuePage() {
-  return <div>Officer Queue</div>;
-}
-function AdminUsersPage() {
-  return <div>Admin Users</div>;
-}
-function AdminDepartmentsPage() {
-  return <div>Admin Departments</div>;
-}
-function AdminAssignPage() {
-  return <div>Admin Assign</div>;
-}
-function AnalyticsPage() {
-  return <div>Analytics</div>;
-}
-function NotificationsPage() {
-  return <div>Notifications</div>;
-}
-function MapViewPage() {
-  return <div>Map View</div>;
+import OfficerQueuePage from './pages/OfficerQueuePage.jsx';
+import AdminUsersPage from './pages/AdminUsersPage.jsx';
+import AdminDepartmentsPage from './pages/AdminDepartmentsPage.jsx';
+import AdminAssignPage from './pages/AdminAssignPage.jsx';
+import AnalyticsPage from './pages/AnalyticsPage.jsx';
+import NotificationsPage from './pages/NotificationsPage.jsx';
+import MapViewPage from './pages/MapViewPage.jsx';
+
+function AppPage({ roles, children }) {
+  return (
+    <ProtectedRoute roles={roles}>
+      <AppLayout>{children}</AppLayout>
+    </ProtectedRoute>
+  );
 }
 
 export default function App() {
@@ -39,25 +34,25 @@ export default function App() {
       <Route
         path="/dashboard"
         element={
-          <ProtectedRoute roles={['citizen']}>
+          <AppPage roles={['citizen']}>
             <CitizenDashboard />
-          </ProtectedRoute>
+          </AppPage>
         }
       />
       <Route
         path="/reports/new"
         element={
-          <ProtectedRoute roles={['citizen']}>
+          <AppPage roles={['citizen']}>
             <NewReportPage />
-          </ProtectedRoute>
+          </AppPage>
         }
       />
       <Route
         path="/reports/:id"
         element={
-          <ProtectedRoute roles={['citizen', 'officer', 'admin']}>
+          <AppPage roles={['citizen', 'officer', 'admin']}>
             <ReportDetailPage />
-          </ProtectedRoute>
+          </AppPage>
         }
       />
 
@@ -65,9 +60,9 @@ export default function App() {
       <Route
         path="/queue"
         element={
-          <ProtectedRoute roles={['officer']}>
+          <AppPage roles={['officer']}>
             <OfficerQueuePage />
-          </ProtectedRoute>
+          </AppPage>
         }
       />
 
@@ -75,25 +70,25 @@ export default function App() {
       <Route
         path="/admin/users"
         element={
-          <ProtectedRoute roles={['admin']}>
+          <AppPage roles={['admin']}>
             <AdminUsersPage />
-          </ProtectedRoute>
+          </AppPage>
         }
       />
       <Route
         path="/admin/departments"
         element={
-          <ProtectedRoute roles={['admin']}>
+          <AppPage roles={['admin']}>
             <AdminDepartmentsPage />
-          </ProtectedRoute>
+          </AppPage>
         }
       />
       <Route
         path="/admin/assign/:id"
         element={
-          <ProtectedRoute roles={['admin']}>
+          <AppPage roles={['admin']}>
             <AdminAssignPage />
-          </ProtectedRoute>
+          </AppPage>
         }
       />
 
@@ -101,9 +96,9 @@ export default function App() {
       <Route
         path="/analytics"
         element={
-          <ProtectedRoute roles={['officer', 'admin']}>
+          <AppPage roles={['officer', 'admin']}>
             <AnalyticsPage />
-          </ProtectedRoute>
+          </AppPage>
         }
       />
 
@@ -111,17 +106,17 @@ export default function App() {
       <Route
         path="/notifications"
         element={
-          <ProtectedRoute>
+          <AppPage>
             <NotificationsPage />
-          </ProtectedRoute>
+          </AppPage>
         }
       />
       <Route
         path="/map"
         element={
-          <ProtectedRoute>
+          <AppPage>
             <MapViewPage />
-          </ProtectedRoute>
+          </AppPage>
         }
       />
 

@@ -14,64 +14,89 @@ const { createReportSubmittedConsumer } = require('./events/consumers/reportSubm
 
 const log = logger('workflow-service');
 
+/**
+ * Start the workflow service in-process.
+ *
+ * @param {Object} config - Service configuration (database.url, port,
+ *   rabbitmq.url, auth.jwksUrl, issueServiceUrl).
+ * @returns {Promise<{
+ *   app: import('express').Application,
+ *   server: import('http').Server,
+ *   port: number,
+ *   url: string,
+ *   pool: import('pg').Pool,
+ *   connection: Object,
+ *   stop: () => Promise<void>
+ * }>}
+ */
+async function start(config) {
+  // Connect to Postgres
+  const pool = await connectWithBackoff(async () => {
+    const p = new Pool({ connectionString: config.database.url });
+    await p.query('SELECT 1');
+    log.info('Connected to PostgreSQL');
+    return p;
+  });
+
+  // Run migrations
+  const migrationsDir = path.join(__dirname, 'migrations');
+  await runMigrations(pool, migrationsDir);
+  log.info('Migrations complete');
+
+  // Connect to RabbitMQ
+  const connection = await connectWithBackoff(async () => {
+    const conn = await amqp.connect(config.rabbitmq.url);
+    log.info('Connected to RabbitMQ');
+    return conn;
+  });
+
+  // Start outbox relay
+  const relay = await startRelay({ pool, connection, serviceName: 'workflow-service' });
+  log.info('Outbox relay started');
+
+  // Start event consumers
+  const consumers = [
+    await createUserRegisteredConsumer({ pool, connection }),
+    await createUserUpdatedConsumer({ pool, connection }),
+    await createReportSubmittedConsumer({ pool, connection }),
+  ];
+  log.info('Event consumers started');
+
+  // Auth middleware
+  const auth = createAuth({ jwksUri: config.auth.jwksUrl });
+
+  // Create and start app
+  const app = createApp({ pool, auth, config });
+  const server = await new Promise((resolve, reject) => {
+    const s = app.listen(config.port ?? 0, () => resolve(s));
+    s.once('error', reject);
+  });
+  const port = server.address().port;
+  log.info({ port }, 'workflow-service listening');
+
+  let stopped = false;
+  async function stop() {
+    if (stopped) return;
+    stopped = true;
+    log.info('Shutting down...');
+
+    await new Promise((resolve) => server.close(resolve));
+    const stopResource = (resource) => Promise.resolve().then(() => resource.stop?.());
+    await Promise.allSettled([stopResource(relay), ...consumers.map(stopResource)]);
+    await Promise.allSettled([pool.end(), connection.close()]);
+  }
+
+  return { app, server, port, url: `http://127.0.0.1:${port}`, pool, connection, stop };
+}
+
 async function main() {
   try {
     const config = loadConfig();
     log.info('Configuration loaded');
+    const handle = await start(config);
 
-    // Connect to Postgres
-    const pool = await connectWithBackoff(async () => {
-      const p = new Pool({ connectionString: config.database.url });
-      await p.query('SELECT 1');
-      log.info('Connected to PostgreSQL');
-      return p;
-    });
-
-    // Run migrations
-    const migrationsDir = path.join(__dirname, 'migrations');
-    await runMigrations(pool, migrationsDir);
-    log.info('Migrations complete');
-
-    // Connect to RabbitMQ
-    const connection = await connectWithBackoff(async () => {
-      const conn = await amqp.connect(config.rabbitmq.url);
-      log.info('Connected to RabbitMQ');
-      return conn;
-    });
-
-    // Start outbox relay
-    const relay = await startRelay({ pool, connection, serviceName: 'workflow-service' });
-    log.info('Outbox relay started');
-
-    // Start event consumers
-    const consumers = [
-      await createUserRegisteredConsumer({ pool, connection }),
-      await createUserUpdatedConsumer({ pool, connection }),
-      await createReportSubmittedConsumer({ pool, connection }),
-    ];
-    log.info('Event consumers started');
-
-    // Auth middleware
-    const auth = createAuth({ jwksUri: config.auth.jwksUrl });
-
-    // Create and start app
-    const app = createApp({ pool, auth, config });
-
-    const server = app.listen(config.port, () => {
-      log.info({ port: config.port }, 'workflow-service listening');
-    });
-
-    // Graceful shutdown
-    let shuttingDown = false;
     const shutdown = async () => {
-      if (shuttingDown) return;
-      shuttingDown = true;
-      log.info('Shutting down...');
-
-      await new Promise((resolve) => server.close(resolve));
-      const stop = (resource) => Promise.resolve().then(() => resource.stop?.());
-      await Promise.allSettled([stop(relay), ...consumers.map(stop)]);
-      await Promise.allSettled([pool.end(), connection.close()]);
+      await handle.stop();
       process.exit(0);
     };
 
@@ -83,4 +108,8 @@ async function main() {
   }
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+module.exports = { start };

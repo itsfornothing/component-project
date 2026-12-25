@@ -13,8 +13,9 @@ COPY services/analytics-service/package.json ./services/analytics-service/
 # Install dependencies for this service only
 RUN npm ci -w services/analytics-service --include-workspace-root
 
-# Copy service source code
+# Copy service source code and API documentation
 COPY services/analytics-service/src ./services/analytics-service/src
+COPY services/analytics-service/openapi.yaml ./services/analytics-service/openapi.yaml
 
 # Stage 2: Production image
 FROM node:20-alpine

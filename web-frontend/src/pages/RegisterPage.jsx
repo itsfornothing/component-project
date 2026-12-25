@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import api from '../services/api.js';
+import CtaButton from '../components/CtaButton.jsx';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -26,13 +27,14 @@ export default function RegisterPage() {
       navigate('/login', { state: { successMessage: 'Registration successful! Please sign in.' } });
     } catch (err) {
       const status = err.response?.status;
-      const code = err.response?.data?.code;
+      const data = err.response?.data;
+      const code = data?.error?.code ?? data?.code;
+      const message = data?.error?.message ?? data?.message;
 
       if (status === 409 && code === 'EMAIL_CONFLICT') {
         setError('An account with that email address already exists.');
       } else if (status === 422) {
-        const details = err.response?.data?.message || 'Please check your input and try again.';
-        setError(details);
+        setError(message || 'Please check your input and try again.');
       } else {
         setError('Something went wrong. Please try again.');
       }
@@ -89,9 +91,12 @@ export default function RegisterPage() {
             {error}
           </p>
         )}
-        <button type="submit" disabled={loading}>
-          {loading ? 'Creating account…' : 'Create account'}
-        </button>
+        <CtaButton
+          label="Create account"
+          hoverLabel="Welcome aboard!"
+          disabled={loading}
+          loading={loading}
+        />
       </form>
       <p>
         Already have an account? <Link to="/login">Sign in</Link>

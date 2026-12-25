@@ -19,6 +19,10 @@ function makeTestKeys() {
     },
   });
 
+  const publicKeyDer = crypto.createPublicKey(publicKey).export({ type: 'spki', format: 'der' });
+  const kid = crypto.createHash('sha256').update(publicKeyDer).digest('hex');
+  const jwk = crypto.createPublicKey(publicKey).export({ format: 'jwk' });
+
   /**
    * Signs a token with the generated private key
    * @param {Object} claims - JWT claims to include
@@ -28,6 +32,7 @@ function makeTestKeys() {
   function signToken(claims, opts = {}) {
     return jwt.sign(claims, privateKey, {
       algorithm: 'RS256',
+      keyid: kid,
       ...opts,
     });
   }
@@ -44,6 +49,11 @@ function makeTestKeys() {
   return {
     signToken,
     getKey,
+    publicKey,
+    kid,
+    jwks: {
+      keys: [{ ...jwk, use: 'sig', alg: 'RS256', kid }],
+    },
   };
 }
 

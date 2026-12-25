@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import api from '../services/api.js';
+import CtaButton from '../components/CtaButton.jsx';
 import '../leaflet-setup.js';
 
 const DEFAULT_CENTER = [51.505, -0.09];
@@ -61,9 +62,7 @@ export default function NewReportPage() {
         .get('/api/geo/reverse', { params: { lat: newLat, lng: newLng } })
         .then((res) => {
           setAddressText(
-            typeof res.data === 'string'
-              ? res.data
-              : (res.data.address ?? `${newLat}, ${newLng}`)
+            typeof res.data === 'string' ? res.data : (res.data.address ?? `${newLat}, ${newLng}`)
           );
         })
         .catch(() => {
@@ -120,11 +119,16 @@ export default function NewReportPage() {
 
   return (
     <div style={{ padding: '1.5rem', maxWidth: '900px', margin: '0 auto' }}>
-      <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '1.5rem' }}>Submit a Report</h1>
+      <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '1.5rem' }}>
+        Submit a Report
+      </h1>
 
       <form onSubmit={handleSubmit}>
         <div style={{ marginBottom: '1rem' }}>
-          <label htmlFor="title" style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}>
+          <label
+            htmlFor="title"
+            style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}
+          >
             Title
           </label>
           <input
@@ -133,12 +137,21 @@ export default function NewReportPage() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
-            style={{ width: '100%', padding: '0.5rem', border: '1px solid #D1D5DB', borderRadius: '0.4rem', boxSizing: 'border-box' }}
+            style={{
+              width: '100%',
+              padding: '0.5rem',
+              border: '1px solid #D1D5DB',
+              borderRadius: '0.4rem',
+              boxSizing: 'border-box',
+            }}
           />
         </div>
 
         <div style={{ marginBottom: '1rem' }}>
-          <label htmlFor="description" style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}>
+          <label
+            htmlFor="description"
+            style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}
+          >
             Description
           </label>
           <textarea
@@ -147,12 +160,22 @@ export default function NewReportPage() {
             onChange={(e) => setDescription(e.target.value)}
             required
             rows={4}
-            style={{ width: '100%', padding: '0.5rem', border: '1px solid #D1D5DB', borderRadius: '0.4rem', boxSizing: 'border-box', resize: 'vertical' }}
+            style={{
+              width: '100%',
+              padding: '0.5rem',
+              border: '1px solid #D1D5DB',
+              borderRadius: '0.4rem',
+              boxSizing: 'border-box',
+              resize: 'vertical',
+            }}
           />
         </div>
 
         <div style={{ marginBottom: '1rem' }}>
-          <label htmlFor="category" style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}>
+          <label
+            htmlFor="category"
+            style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}
+          >
             Category
           </label>
           <select
@@ -160,7 +183,13 @@ export default function NewReportPage() {
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
             required
-            style={{ width: '100%', padding: '0.5rem', border: '1px solid #D1D5DB', borderRadius: '0.4rem', boxSizing: 'border-box' }}
+            style={{
+              width: '100%',
+              padding: '0.5rem',
+              border: '1px solid #D1D5DB',
+              borderRadius: '0.4rem',
+              boxSizing: 'border-box',
+            }}
           >
             <option value="">Select a category…</option>
             {categories.map((cat) => (
@@ -173,9 +202,17 @@ export default function NewReportPage() {
 
         <div style={{ marginBottom: '1rem' }}>
           <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>
-            Location <span style={{ fontWeight: 400, color: '#6B7280' }}>(click the map to set)</span>
+            Location{' '}
+            <span style={{ fontWeight: 400, color: '#6B7280' }}>(click the map to set)</span>
           </p>
-          <div style={{ height: '350px', borderRadius: '0.5rem', overflow: 'hidden', border: '1px solid #D1D5DB' }}>
+          <div
+            style={{
+              height: '350px',
+              borderRadius: '0.5rem',
+              overflow: 'hidden',
+              border: '1px solid #D1D5DB',
+            }}
+          >
             <MapContainer
               center={DEFAULT_CENTER}
               zoom={DEFAULT_ZOOM}
@@ -186,16 +223,13 @@ export default function NewReportPage() {
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
               />
               <MapInteraction onLocationSelect={handleLocationSelect} />
-              {lat !== null && lng !== null && (
-                <Marker position={[lat, lng]} />
-              )}
+              {lat !== null && lng !== null && <Marker position={[lat, lng]} />}
             </MapContainer>
           </div>
 
           {lat !== null && lng !== null && (
             <p style={{ marginTop: '0.5rem', fontSize: '0.875rem', color: '#374151' }}>
-              <strong>Selected:</strong>{' '}
-              {addressText || `${lat.toFixed(5)}, ${lng.toFixed(5)}`}
+              <strong>Selected:</strong> {addressText || `${lat.toFixed(5)}, ${lng.toFixed(5)}`}
             </p>
           )}
 
@@ -218,7 +252,10 @@ export default function NewReportPage() {
         </div>
 
         <div style={{ marginBottom: '1rem' }}>
-          <label htmlFor="photo" style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}>
+          <label
+            htmlFor="photo"
+            style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}
+          >
             Photo <span style={{ fontWeight: 400, color: '#6B7280' }}>(optional)</span>
           </label>
           <input
@@ -237,22 +274,12 @@ export default function NewReportPage() {
           </p>
         )}
 
-        <button
-          type="submit"
+        <CtaButton
+          label="Submit Report"
+          hoverLabel="Send it!"
           disabled={submitting}
-          style={{
-            backgroundColor: '#2563EB',
-            color: '#fff',
-            padding: '0.6rem 1.5rem',
-            borderRadius: '0.5rem',
-            border: 'none',
-            fontWeight: 600,
-            cursor: submitting ? 'default' : 'pointer',
-            opacity: submitting ? 0.7 : 1,
-          }}
-        >
-          {submitting ? 'Submitting…' : 'Submit Report'}
-        </button>
+          loading={submitting}
+        />
       </form>
     </div>
   );

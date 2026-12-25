@@ -33,7 +33,7 @@ function makeToken(payload) {
   return `${header}.${body}.fakesig`;
 }
 
-function renderLoginPage(authOverrides = {}) {
+function renderLoginPage(authOverrides = {}, initialEntries = ['/login']) {
   const login = vi.fn();
   const authValue = {
     isAuthenticated: false,
@@ -46,7 +46,7 @@ function renderLoginPage(authOverrides = {}) {
 
   render(
     <AuthContext.Provider value={authValue}>
-      <MemoryRouter initialEntries={['/login']}>
+      <MemoryRouter initialEntries={initialEntries}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/dashboard" element={<div>Citizen Dashboard</div>} />
@@ -69,6 +69,15 @@ async function fillAndSubmit(email = 'user@example.com', password = 'password123
 describe('LoginPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('registration success message', () => {
+    it('displays the success message passed via navigation state', () => {
+      renderLoginPage({}, [
+        { pathname: '/login', state: { successMessage: 'Registration successful!' } },
+      ]);
+      expect(screen.getByRole('status').textContent).toMatch(/registration successful/i);
+    });
   });
 
   describe('form submission — correct endpoint', () => {
@@ -151,8 +160,9 @@ describe('LoginPage', () => {
         expect(screen.getByRole('alert')).toBeInTheDocument();
       });
 
-      // Still on login page (no redirect)
-      expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
+      // Still on login page (no redirect) - check for heading instead of button
+      // since button text may have changed during the interaction
+      expect(screen.getByRole('heading', { name: /sign in to civiclink/i })).toBeInTheDocument();
     });
   });
 

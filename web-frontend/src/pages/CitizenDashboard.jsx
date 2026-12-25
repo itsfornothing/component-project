@@ -1,33 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api.js';
-import { statusLabel } from '../utils/statusLabel.js';
-
-const STATUS_COLORS = {
-  Submitted: { bg: '#EFF6FF', text: '#1D4ED8' },
-  Assigned: { bg: '#FFF7ED', text: '#C2410C' },
-  InProgress: { bg: '#FEFCE8', text: '#854D0E' },
-  Resolved: { bg: '#F0FDF4', text: '#166534' },
-  Rejected: { bg: '#FFF1F2', text: '#9F1239' },
-};
-
-function StatusBadge({ status }) {
-  const colors = STATUS_COLORS[status] || { bg: '#F3F4F6', text: '#374151' };
-  return (
-    <span
-      style={{
-        backgroundColor: colors.bg,
-        color: colors.text,
-        padding: '2px 10px',
-        borderRadius: '9999px',
-        fontSize: '0.75rem',
-        fontWeight: 600,
-      }}
-    >
-      {statusLabel(status)}
-    </span>
-  );
-}
+import StatusBadge from '../components/StatusBadge.jsx';
+import { setRecentReports } from '../utils/recentReports.js';
 
 export default function CitizenDashboard() {
   const [reports, setReports] = useState([]);
@@ -45,9 +20,12 @@ export default function CitizenDashboard() {
       .get('/api/reports', { params: { page, limit: LIMIT } })
       .then((res) => {
         const data = res.data;
-        const list = Array.isArray(data) ? data : (data.reports ?? []);
-        setReports(list);
-        setHasMore(list.length === LIMIT);
+        // GET /api/reports returns { data: [...], total, page, limit }.
+        const list = Array.isArray(data) ? data : (data.data ?? data.reports ?? []);
+        const next = Array.isArray(list) ? list : [];
+        setReports(next);
+        setRecentReports(next);
+        setHasMore(next.length === LIMIT);
       })
       .catch(() => setError('Failed to load reports.'))
       .finally(() => setLoading(false));
@@ -103,12 +81,7 @@ export default function CitizenDashboard() {
           {reports.map((report) => (
             <li
               key={report.id}
-              style={{
-                border: '1px solid #E5E7EB',
-                borderRadius: '0.75rem',
-                padding: '1rem 1.25rem',
-                backgroundColor: '#fff',
-              }}
+              className="bg-surface-frosted glass rounded-2xl px-5 py-4 shadow-card hover:shadow-panel transition-shadow duration-150"
             >
               <div
                 style={{

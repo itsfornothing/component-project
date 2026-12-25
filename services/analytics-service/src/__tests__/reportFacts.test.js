@@ -15,6 +15,7 @@ const { randomUUID: uuidv4 } = require('crypto');
 const fc = require('fast-check');
 const { startPostgres } = require('@civic-link/service-kit/test-utils');
 const { runMigrations } = require('@civic-link/service-kit');
+const { validate } = require('@civic-link/event-contracts');
 const {
   handleReportSubmitted,
   handleReportAssigned,
@@ -403,12 +404,13 @@ describe('analytics-service: report_facts consumers', () => {
 
   // ─── 5. Property 8: Permutation + duplication idempotency ─────────────────
 
-  describe('Feature: civic-link, Property 8: Analytics facts populated from events only — permutation and duplication idempotency', () => {
+  describe('Feature: civic-link, Property 8: Analytics facts populated from events only', () => {
     /**
-     * Strategy: for a single report generate three events (submitted, assigned,
-     * status_changed) each with a distinct monotonically increasing occurredAt.
-     * Shuffle them and also duplicate each one. The final report_facts row must
-     * equal the row produced by natural (chronological) delivery.
+     * Strategy: for a single report generate three schema-valid events
+     * (submitted, assigned, status_changed) each with a distinct monotonically
+     * increasing occurredAt. Deliver them in a fast-check-generated permutation
+     * and duplicate two of them. The final report_facts row must equal the row
+     * produced by natural (chronological) delivery.
      *
      * Validates: Requirements 18.1, 18.2
      */
@@ -424,6 +426,11 @@ describe('analytics-service: report_facts consumers', () => {
             latitude: fc.double({ min: -90, max: 90, noNaN: true }),
             longitude: fc.double({ min: -180, max: 180, noNaN: true }),
             toStatus: fc.constantFrom('Assigned', 'InProgress', 'Resolved'),
+            // A permutation of [0, 1, 2] driving the delivery order
+            order: fc.uniqueArray(fc.integer({ min: 0, max: 2 }), {
+              minLength: 3,
+              maxLength: 3,
+            }),
             // Three strictly increasing timestamps
             ts: fc
               .integer({ min: 0, max: 86400 * 365 })
@@ -451,32 +458,47 @@ describe('analytics-service: report_facts consumers', () => {
             latitude,
             longitude,
             toStatus,
+            order,
             ts,
           }) => {
             const [t0, t1, t2] = ts;
 
-            // Build three canonical envelopes with stable eventIds
-            const submittedEnv = makeEnvelope(
-              'report.submitted',
-              { reportId, citizenId, category, title, latitude, longitude, createdAt: t0 },
-              t0
-            );
-            const assignedEnv = makeEnvelope(
-              'report.assigned',
-              {
-                reportId,
-                citizenId,
-                departmentId: deptId,
-                departmentName: 'Test Dept',
-                assignedAt: t1,
-              },
-              t1
-            );
-            const statusEnv = makeEnvelope(
-              'report.status_changed',
-              { reportId, citizenId, toStatus, viaAssignment: false },
-              t2
-            );
+            // Build three canonical, schema-valid envelopes with stable eventIds
+            const submittedData = {
+              reportId,
+              citizenId,
+              category,
+              title,
+              latitude,
+              longitude,
+              createdAt: t0,
+            };
+            const assignedData = {
+              reportId,
+              citizenId,
+              departmentId: deptId,
+              departmentName: 'Test Dept',
+              officerId: null,
+              assignedBy: uuidv4(),
+            };
+            const statusData = {
+              reportId,
+              citizenId,
+              fromStatus: 'Assigned',
+              toStatus,
+              changedBy: uuidv4(),
+              note: null,
+              viaAssignment: false,
+            };
+
+            // Fixtures must satisfy the published event contracts
+            expect(() => validate('report.submitted', submittedData)).not.toThrow();
+            expect(() => validate('report.assigned', assignedData)).not.toThrow();
+            expect(() => validate('report.status_changed', statusData)).not.toThrow();
+
+            const submittedEnv = makeEnvelope('report.submitted', submittedData, t0);
+            const assignedEnv = makeEnvelope('report.assigned', assignedData, t1);
+            const statusEnv = makeEnvelope('report.status_changed', statusData, t2);
 
             // ── Natural order delivery (reference) ──
             await dispatch(pg.pool, submittedEnv);
@@ -492,7 +514,7 @@ describe('analytics-service: report_facts consumers', () => {
 
             // ── Shuffled + duplicated delivery ──
             const all = [submittedEnv, assignedEnv, statusEnv];
-            const shuffled = [...all].sort(() => Math.random() - 0.5);
+            const shuffled = order.map((index) => all[index]);
             const withDuplicates = [...shuffled, shuffled[0], shuffled[1]]; // duplicate first two
 
             for (const env of withDuplicates) {
@@ -504,10 +526,15 @@ describe('analytics-service: report_facts consumers', () => {
             // The final rows must match in every significant field
             expect(actual.status).toBe(reference.status);
             expect(actual.category).toBe(reference.category);
+            expect(actual.title).toBe(reference.title);
+            expect(actual.citizen_id).toBe(reference.citizen_id);
             expect(actual.department_id).toBe(reference.department_id);
             expect(actual.department_name).toBe(reference.department_name);
             expect(new Date(actual.submitted_event_at).toISOString()).toBe(
               new Date(reference.submitted_event_at).toISOString()
+            );
+            expect(new Date(actual.assigned_at).toISOString()).toBe(
+              new Date(reference.assigned_at).toISOString()
             );
             expect(new Date(actual.status_event_at).toISOString()).toBe(
               new Date(reference.status_event_at).toISOString()

@@ -6,7 +6,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import RegisterPage from '../pages/RegisterPage.jsx';
 
 // Mock the api module
@@ -22,12 +22,22 @@ vi.mock('../services/api.js', () => ({
 
 import api from '../services/api.js';
 
+function LoginStub() {
+  const location = useLocation();
+  return (
+    <div>
+      <div>Login Page</div>
+      {location.state?.successMessage && <p role="status">{location.state.successMessage}</p>}
+    </div>
+  );
+}
+
 function renderRegisterPage() {
   render(
     <MemoryRouter initialEntries={['/register']}>
       <Routes>
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/login" element={<div>Login Page</div>} />
+        <Route path="/login" element={<LoginStub />} />
       </Routes>
     </MemoryRouter>
   );
@@ -95,12 +105,26 @@ describe('RegisterPage', () => {
         expect(screen.getByText('Login Page')).toBeInTheDocument();
       });
     });
+
+    it('passes a success message to the login page', async () => {
+      api.post.mockResolvedValueOnce({ data: {}, status: 201 });
+
+      renderRegisterPage();
+      await fillAndSubmit();
+
+      await waitFor(() => {
+        expect(screen.getByRole('status').textContent).toMatch(/registration successful/i);
+      });
+    });
   });
 
   describe('error handling — 409 EMAIL_CONFLICT', () => {
     it('shows an email-conflict error message on 409', async () => {
       api.post.mockRejectedValueOnce({
-        response: { status: 409, data: { code: 'EMAIL_CONFLICT' } },
+        response: {
+          status: 409,
+          data: { error: { code: 'EMAIL_CONFLICT', message: 'Email already registered' } },
+        },
       });
 
       renderRegisterPage();
@@ -114,7 +138,10 @@ describe('RegisterPage', () => {
 
     it('stays on the register page after 409', async () => {
       api.post.mockRejectedValueOnce({
-        response: { status: 409, data: { code: 'EMAIL_CONFLICT' } },
+        response: {
+          status: 409,
+          data: { error: { code: 'EMAIL_CONFLICT', message: 'Email already registered' } },
+        },
       });
 
       renderRegisterPage();
@@ -124,7 +151,10 @@ describe('RegisterPage', () => {
         expect(screen.getByRole('alert')).toBeInTheDocument();
       });
 
-      expect(screen.getByRole('button', { name: /create account/i })).toBeInTheDocument();
+      // Check we're still on register page by checking for the heading
+      expect(
+        screen.getByRole('heading', { name: /create a civiclink account/i })
+      ).toBeInTheDocument();
     });
   });
 
@@ -133,7 +163,9 @@ describe('RegisterPage', () => {
       api.post.mockRejectedValueOnce({
         response: {
           status: 422,
-          data: { message: 'Password must be at least 8 characters.' },
+          data: {
+            error: { code: 'VALIDATION_ERROR', message: 'Password must be at least 8 characters.' },
+          },
         },
       });
 

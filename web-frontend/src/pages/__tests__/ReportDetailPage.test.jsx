@@ -125,7 +125,15 @@ describe('ReportDetailPage', () => {
       // Both the header badge and the timeline entry show the Assigned label
       const badges = screen.getAllByText('Assigned');
       expect(badges.length).toBeGreaterThanOrEqual(2);
-      expect(badges[0]).toHaveStyle({ borderRadius: '9999px' });
+      // Check that at least one badge has the StatusBadge component classes
+      const badgeContainers = badges.map((badge) => badge.closest('span'));
+      const hasStatusBadge = badgeContainers.some(
+        (container) =>
+          container &&
+          container.classList.contains('inline-flex') &&
+          container.classList.contains('rounded-full')
+      );
+      expect(hasStatusBadge).toBe(true);
     });
 
     it('renders the status timeline section', async () => {

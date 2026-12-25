@@ -95,6 +95,7 @@ paths:
           required: false
           schema:
             type: integer
+            minimum: 1
             default: 100
             example: 100
       responses:
@@ -179,6 +180,7 @@ paths:
           required: false
           schema:
             type: integer
+            minimum: 1
             default: 500
             maximum: 500
             example: 500
@@ -287,6 +289,9 @@ components:
         status:
           type: string
           enum: [Submitted, Assigned, InProgress, Resolved, Rejected]
+        category:
+          type: string
+          nullable: true
 
     MarkersResponse:
       type: object

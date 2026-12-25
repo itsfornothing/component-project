@@ -1,0 +1,20 @@
+{
+  "name": "@civic-link/e2e-tests",
+  "version": "1.0.0",
+  "description": "End-to-end tests for CivicLink",
+  "private": true,
+  "scripts": {
+    "check-ready": "node check-ready.js",
+    "test": "npm run check-ready && jest --runInBand --forceExit",
+    "test:primary": "npm run check-ready && jest primary-scenario.test.js --runInBand --forceExit",
+    "test:resilience": "npm run check-ready && jest resilience.test.js --runInBand --forceExit",
+    "test:helpers": "jest helpers.test.js --runInBand --forceExit"
+  },
+  "dependencies": {
+    "axios": "^1.6.2",
+    "form-data": "^4.0.0"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  }
+}

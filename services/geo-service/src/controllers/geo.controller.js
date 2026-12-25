@@ -24,13 +24,20 @@ const validateBodySchema = z.object({
 // Schema: GET /geo/nearby
 // ---------------------------------------------------------------------------
 const nearbyQuerySchema = z.object({
-  lat: z.preprocess(Number, z.number({ invalid_type_error: 'lat must be a number' })),
-  lng: z.preprocess(Number, z.number({ invalid_type_error: 'lng must be a number' })),
+  lat: z.preprocess(
+    Number,
+    z.number({ invalid_type_error: 'lat must be a number' }).finite('lat must be finite')
+  ),
+  lng: z.preprocess(
+    Number,
+    z.number({ invalid_type_error: 'lng must be a number' }).finite('lng must be finite')
+  ),
   radius: z.preprocess(
     Number,
     z
       .number({ invalid_type_error: 'radius must be a number' })
-      .positive('radius must be positive')
+      .finite('radius must be finite')
+      .min(0, 'radius must be >= 0')
       .max(50000, 'radius must be <= 50000')
   ),
   limit: z.preprocess(
@@ -43,8 +50,14 @@ const nearbyQuerySchema = z.object({
 // Schema: GET /geo/reverse
 // ---------------------------------------------------------------------------
 const reverseQuerySchema = z.object({
-  lat: z.preprocess(Number, z.number({ invalid_type_error: 'lat must be a number' })),
-  lng: z.preprocess(Number, z.number({ invalid_type_error: 'lng must be a number' })),
+  lat: z.preprocess(
+    Number,
+    z.number({ invalid_type_error: 'lat must be a number' }).finite('lat must be finite')
+  ),
+  lng: z.preprocess(
+    Number,
+    z.number({ invalid_type_error: 'lng must be a number' }).finite('lng must be finite')
+  ),
 });
 
 // ---------------------------------------------------------------------------
@@ -185,7 +198,8 @@ function createGeoController(deps) {
           report_id    AS "reportId",
           ST_Y(geom::geometry) AS latitude,
           ST_X(geom::geometry) AS longitude,
-          status
+          status,
+          category
         FROM report_locations
         WHERE ${conditions.join(' AND ')}
         LIMIT $${limitParam}`;

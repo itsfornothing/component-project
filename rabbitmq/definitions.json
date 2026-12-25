@@ -1,13 +1,28 @@
 {
   "rabbit_version": "3.13.0",
   "rabbitmq_version": "3.13.0",
-  "users": [],
+  "users": [
+    {
+      "name": "civiclink",
+      "password_hash": "KYKHyZomHF8wA6+IDa1vwrAPb3OjFSFjWrcVPbSJ3Pnmz2VF",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": ["administrator"]
+    }
+  ],
   "vhosts": [
     {
       "name": "/"
     }
   ],
-  "permissions": [],
+  "permissions": [
+    {
+      "user": "civiclink",
+      "vhost": "/",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    }
+  ],
   "parameters": [],
   "global_parameters": [],
   "policies": [],

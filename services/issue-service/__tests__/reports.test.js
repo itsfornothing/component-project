@@ -62,7 +62,9 @@ function makeGeoClient({ validateData, validateError, reverseData, reverseError 
     }),
     get: jest.fn(async () => {
       if (reverseError) throw reverseError;
-      return { data: reverseData === undefined ? '10 Downing Street, London' : reverseData };
+      return {
+        data: reverseData === undefined ? { address: '10 Downing Street, London' } : reverseData,
+      };
     }),
   };
 }
@@ -427,6 +429,24 @@ describe('POST /reports', () => {
 
     const outbox = await pool.query('SELECT payload FROM outbox');
     expect(outbox.rows[0].payload.data.addressText).toBeNull();
+  });
+
+  it('201 — accepts plain-string and addressText reverse-geocode responses', async () => {
+    const cases = [
+      ['Plain string address', 'Plain string address'],
+      [{ addressText: 'Address text field' }, 'Address text field'],
+    ];
+
+    for (const [reverseData, expected] of cases) {
+      const app = buildApp(makeGeoClient({ reverseData }));
+      const token = tokenFor('citizen');
+
+      const res = await multipartRequest(app, token);
+
+      expect(res.status).toBe(201);
+      expect(res.body.address_text).toBe(expected);
+      expect(res).toSatisfyApiSpec();
+    }
   });
 
   it('401 — missing token', async () => {

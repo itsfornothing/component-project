@@ -226,6 +226,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error on query parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /analytics/reports:
     get:
@@ -288,6 +294,12 @@ paths:
                 $ref: '#/components/schemas/Error'
         '403':
           description: Caller is not officer or admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error on query parameters
           content:
             application/json:
               schema:
@@ -364,6 +376,12 @@ paths:
                 $ref: '#/components/schemas/Error'
         '403':
           description: Caller is not officer or admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error on query parameters
           content:
             application/json:
               schema:

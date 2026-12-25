@@ -254,6 +254,65 @@ describe('GET /analytics/summary', () => {
     expect(typeof res.body.avgResolutionHours === 'number').toBe(true);
     expect(res.body.avgResolutionHours).toBeGreaterThan(0);
   });
+
+  it('200 officer cannot override department scope with departmentId query', async () => {
+    const res = await request
+      .get(`/analytics/summary?departmentId=${otherDeptId}`)
+      .set('Authorization', `Bearer ${officerToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res).toSatisfyApiSpec();
+    const total = res.body.byStatus.reduce((sum, s) => sum + s.count, 0);
+    expect(total).toBe(3);
+    res.body.byDepartment.forEach((d) => expect(d.departmentId).toBe(deptId));
+  });
+
+  it('422 when status is not a valid enum value', async () => {
+    const res = await request
+      .get('/analytics/summary?status=Unknown')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res).toSatisfyApiSpec();
+  });
+
+  it('422 when departmentId is not a UUID', async () => {
+    const res = await request
+      .get('/analytics/summary?departmentId=not-a-uuid')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res).toSatisfyApiSpec();
+  });
+
+  it('422 when a date filter is not an ISO date-time', async () => {
+    const res = await request
+      .get('/analytics/summary?from=not-a-date')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res).toSatisfyApiSpec();
+  });
+
+  it('200 applies from/to filters to created_at', async () => {
+    const future = new Date(Date.now() + 86400 * 1000).toISOString();
+    const past = new Date(0).toISOString();
+
+    const futureRes = await request
+      .get(`/analytics/summary?from=${encodeURIComponent(future)}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(futureRes.status).toBe(200);
+    expect(futureRes.body.byStatus).toEqual([]);
+
+    const pastRes = await request
+      .get(`/analytics/summary?to=${encodeURIComponent(past)}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(pastRes.status).toBe(200);
+    expect(pastRes.body.byStatus).toEqual([]);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -354,6 +413,40 @@ describe('GET /analytics/reports', () => {
       expect(page1.body.rows[0].reportId).not.toBe(page2.body.rows[0].reportId);
     }
   });
+
+  it('200 defaults page=1 limit=20 when pagination omitted', async () => {
+    const res = await request
+      .get('/analytics/reports')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.page).toBe(1);
+    expect(res.body.limit).toBe(20);
+    expect(res).toSatisfyApiSpec();
+  });
+
+  it('422 for invalid pagination values', async () => {
+    const cases = ['page=0', 'page=abc', 'page=1.5', 'limit=0', 'limit=101', 'limit=abc'];
+    for (const query of cases) {
+      const res = await request
+        .get(`/analytics/reports?${query}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(422);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(res).toSatisfyApiSpec();
+    }
+  });
+
+  it('422 for invalid filters on reports list', async () => {
+    const invalidQueries = ['status=Nope', 'departmentId=bad', 'from=not-a-date', 'to=not-a-date'];
+    for (const query of invalidQueries) {
+      const res = await request
+        .get(`/analytics/reports?${query}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(422);
+      expect(res).toSatisfyApiSpec();
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -385,6 +478,16 @@ describe('GET /analytics/export', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('INVALID_FORMAT');
+  });
+
+  it('422 for invalid filters on export', async () => {
+    const res = await request
+      .get('/analytics/export?format=xlsx&departmentId=not-a-uuid')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res).toSatisfyApiSpec();
   });
 
   it('200 PDF — response starts with %PDF and has correct Content-Disposition', async () => {
@@ -503,5 +606,13 @@ describe('GET /health', () => {
     const res = await request.get('/health');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
+  });
+});
+
+describe('OpenAPI docs', () => {
+  it('serves Swagger UI at /docs/', async () => {
+    const res = await request.get('/docs/');
+    expect(res.status).toBe(200);
+    expect(res.text).toMatch(/swagger-ui/i);
   });
 });

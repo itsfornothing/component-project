@@ -10,9 +10,11 @@
   "scripts": {
     "lint": "eslint . && prettier --check .",
     "test": "npm run lint && npm test --workspaces --if-present",
-    "test:integration": "cd tests/integration && npm install && npm test",
+    "test:integration": "cd tests/integration && (test -f package-lock.json || echo 'Using parent node_modules') && npm test",
     "test:e2e": "cd tests/e2e && npm install && npm test",
-    "seed:load": "docker compose --profile tools run --rm load-tools node scripts/seed.js",
+    "verify:standards": "node scripts/verify-service-standards.js && node scripts/runtime-verification.js",
+    "verify:standards:full": "bash scripts/test-service-standards.sh",
+    "seed:load": "docker compose --profile tools run --rm load-tools node scripts/seed-load.js",
     "load:check": "docker compose --profile tools run --rm load-tools node scripts/load-check.js"
   },
   "devDependencies": {

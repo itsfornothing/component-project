@@ -16,7 +16,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (db) await db.stop();
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  if (tmpDir) {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 describe('runMigrations', () => {

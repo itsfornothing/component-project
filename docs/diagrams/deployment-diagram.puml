@@ -1,0 +1,162 @@
+@startuml CivicLink Deployment Diagram
+!define CONTAINER_COLOR #E3F2FD
+!define VOLUME_COLOR #FFF9C4
+!define NETWORK_COLOR #E8F5E9
+
+skinparam node {
+  BackgroundColor CONTAINER_COLOR
+  BorderColor #1976D2
+}
+
+skinparam database {
+  BackgroundColor VOLUME_COLOR
+  BorderColor #F57C00
+}
+
+skinparam cloud {
+  BackgroundColor NETWORK_COLOR
+  BorderColor #388E3C
+}
+
+cloud "Docker Bridge Network\nciviclink-network" as NET {
+
+  node "web-frontend\nNode:20-alpine\nNginx serve" as WEB {
+    artifact "React SPA bundle" as BUNDLE
+    portin "8080" as WEB_PORT
+  }
+
+  node "api-gateway\nnginx:alpine" as GW {
+    artifact "nginx.conf" as GWCONF
+    portin "80" as GW_PORT
+  }
+
+  node "auth-service\nNode:20-alpine" as AUTH {
+    artifact "Express app\nJWT signing" as AUTHAPP
+    portin "3001" as AUTH_PORT
+  }
+
+  node "issue-service\nNode:20-alpine" as ISSUE {
+    artifact "Express app\nMulter + Sharp" as ISSUEAPP
+    portin "3002" as ISSUE_PORT
+  }
+
+  node "geo-service\nNode:20-alpine" as GEO {
+    artifact "Express app\nPostGIS queries" as GEOAPP
+    portin "3003" as GEO_PORT
+  }
+
+  node "workflow-service\nNode:20-alpine" as WF {
+    artifact "Express app\nState machine" as WFAPP
+    portin "3004" as WF_PORT
+  }
+
+  node "notification-service\nNode:20-alpine" as NOTIF {
+    artifact "Express app\nNodemailer" as NOTIFAPP
+    portin "3005" as NOTIF_PORT
+  }
+
+  node "analytics-service\nNode:20-alpine" as ANALYTICS {
+    artifact "Express app\nPDFKit + ExcelJS" as ANALYTICSAPP
+    portin "3006" as ANALYTICS_PORT
+  }
+
+  node "postgres\npostgis/postgis:16-3.4-alpine" as PG {
+    artifact "6 databases\nPostGIS extension" as PGDATA
+    portin "5432" as PG_PORT
+  }
+
+  node "rabbitmq\nrabbitmq:3-management-alpine" as MQ {
+    artifact "Topic exchange\n15 queues + 5 DLQs" as MQDATA
+    portin "5672" as MQ_AMQP
+    portin "15672" as MQ_MGMT
+  }
+
+  node "mailpit\naxllent/mailpit" as MAIL {
+    artifact "SMTP catcher\nWeb UI" as MAILDATA
+    portin "1025" as MAIL_SMTP
+    portin "8025" as MAIL_WEB
+  }
+
+}
+
+' Published ports (host -> container)
+actor "Browser" as BROWSER
+actor "Developer" as DEV
+
+BROWSER -down-> WEB_PORT : localhost:3000
+BROWSER -down-> GW_PORT : localhost:8080
+DEV -down-> MQ_MGMT : localhost:15672
+DEV -down-> MAIL_WEB : localhost:8025
+
+' Internal network connections
+GW -down-> AUTH_PORT : HTTP
+GW -down-> ISSUE_PORT : HTTP
+GW -down-> GEO_PORT : HTTP
+GW -down-> WF_PORT : HTTP
+GW -down-> NOTIF_PORT : HTTP
+GW -down-> ANALYTICS_PORT : HTTP
+
+ISSUE -down-> GEO_PORT : HTTP
+WF -down-> ISSUE_PORT : HTTP
+
+AUTH -down-> PG_PORT : PostgreSQL
+ISSUE -down-> PG_PORT : PostgreSQL
+GEO -down-> PG_PORT : PostgreSQL
+WF -down-> PG_PORT : PostgreSQL
+NOTIF -down-> PG_PORT : PostgreSQL
+ANALYTICS -down-> PG_PORT : PostgreSQL
+
+AUTH -down-> MQ_AMQP : AMQP
+ISSUE -down-> MQ_AMQP : AMQP
+GEO -down-> MQ_AMQP : AMQP
+WF -down-> MQ_AMQP : AMQP
+NOTIF -down-> MQ_AMQP : AMQP
+ANALYTICS -down-> MQ_AMQP : AMQP
+
+NOTIF -down-> MAIL_SMTP : SMTP
+
+' Named volumes
+database "pgdata" as VOL_PG {
+}
+
+database "jwt-keys" as VOL_KEYS {
+}
+
+database "issue-photos" as VOL_PHOTOS {
+}
+
+PG -down-> VOL_PG : mounts
+AUTH -down-> VOL_KEYS : mounts
+ISSUE -down-> VOL_PHOTOS : mounts
+
+' External dependency
+cloud "Internet" as INTERNET {
+  node "nominatim.openstreetmap.org" as NOMINATIM
+}
+
+GEO -right-> NOMINATIM : HTTPS\n1 req/s
+
+note top of NET
+  All containers run on a single Docker bridge network.
+  Inter-service communication uses container hostnames.
+  Only web-frontend, gateway, RabbitMQ management, and Mailpit UI
+  are published to the host.
+end note
+
+note bottom of VOL_PG
+  PostgreSQL data persists across restarts.
+  6 databases: auth_db, issue_db, geo_db,
+  workflow_db, notification_db, analytics_db.
+end note
+
+note bottom of VOL_KEYS
+  JWT signing key pair generated on first start.
+  Shared across auth-service restarts.
+end note
+
+note bottom of VOL_PHOTOS
+  User-uploaded report photos stored by report ID.
+  EXIF metadata stripped; thumbnails generated.
+end note
+
+@enduml

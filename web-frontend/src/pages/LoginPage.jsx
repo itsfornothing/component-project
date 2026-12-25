@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext.jsx';
+import { useAuth, decodeJwtPayload } from '../context/AuthContext.jsx';
 import api from '../services/api.js';
+import CtaButton from '../components/CtaButton.jsx';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -25,13 +26,8 @@ export default function LoginPage() {
       login(token);
 
       // Decode role from token to redirect appropriately
-      let role = null;
-      try {
-        const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-        role = payload.role;
-      } catch {
-        // ignore decode errors; fall through to default
-      }
+      const payload = decodeJwtPayload(token);
+      const role = payload && payload.role;
 
       if (role === 'citizen') {
         navigate('/dashboard');
@@ -92,9 +88,7 @@ export default function LoginPage() {
             {error}
           </p>
         )}
-        <button type="submit" disabled={loading}>
-          {loading ? 'Signing in…' : 'Sign in'}
-        </button>
+        <CtaButton label="Sign in" hoverLabel="Let's go!" disabled={loading} loading={loading} />
       </form>
       <p>
         Don&apos;t have an account? <Link to="/register">Register</Link>

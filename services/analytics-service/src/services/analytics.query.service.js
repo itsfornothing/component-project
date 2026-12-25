@@ -1,7 +1,9 @@
 'use strict';
 
+const { z } = require('zod');
 const PDFDocument = require('pdfkit');
 const ExcelJS = require('exceljs');
+const { HttpError } = require('@civic-link/service-kit');
 const {
   getSummary,
   listReports,
@@ -10,14 +12,48 @@ const {
 
 const EXPORT_CAP = 10000;
 
+const STATUS_VALUES = ['Submitted', 'Assigned', 'InProgress', 'Resolved', 'Rejected'];
+
+const filterQuerySchema = z.object({
+  from: z
+    .string()
+    .datetime({ offset: true, message: 'from must be an ISO 8601 date-time' })
+    .optional(),
+  to: z.string().datetime({ offset: true, message: 'to must be an ISO 8601 date-time' }).optional(),
+  category: z.string().optional(),
+  departmentId: z.string().uuid('departmentId must be a UUID').optional(),
+  status: z.enum(STATUS_VALUES, { message: 'status is invalid' }).optional(),
+});
+
+const paginationSchema = z.object({
+  page: z.coerce.number().int().min(1, 'page must be >= 1').default(1),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1, 'limit must be >= 1')
+    .max(100, 'limit must be <= 100')
+    .default(20),
+});
+
+/**
+ * Validate query parameters against a Zod schema, throwing a 422 on failure.
+ * @param {import('zod').ZodTypeAny} schema
+ * @param {Object} query
+ */
+function parseQuery(schema, query) {
+  const parsed = schema.safeParse(query);
+  if (!parsed.success) {
+    throw new HttpError(422, 'VALIDATION_ERROR', parsed.error.errors[0].message);
+  }
+  return parsed.data;
+}
+
 /**
  * Parse and validate pagination params.
  * @param {Object} query
  */
 function parsePagination(query) {
-  const page = Math.max(1, parseInt(query.page || '1', 10) || 1);
-  const limit = Math.min(100, Math.max(1, parseInt(query.limit || '20', 10) || 20));
-  return { page, limit };
+  return parseQuery(paginationSchema, query);
 }
 
 /**
@@ -46,7 +82,8 @@ function buildFilters(query, user) {
  * GET /analytics/summary
  */
 async function querySummary(pool, query, user) {
-  const filters = buildFilters(query, user);
+  const parsed = parseQuery(filterQuerySchema, query);
+  const filters = buildFilters(parsed, user);
   return getSummary(pool, filters);
 }
 
@@ -54,7 +91,8 @@ async function querySummary(pool, query, user) {
  * GET /analytics/reports
  */
 async function queryReports(pool, query, user) {
-  const filters = buildFilters(query, user);
+  const parsedFilters = parseQuery(filterQuerySchema, query);
+  const filters = buildFilters(parsedFilters, user);
   const { page, limit } = parsePagination(query);
   return listReports(pool, filters, page, limit);
 }
@@ -223,7 +261,8 @@ async function exportReports(pool, query, user, res) {
     };
   }
 
-  const filters = buildFilters(query, user);
+  const parsedFilters = parseQuery(filterQuerySchema, query);
+  const filters = buildFilters(parsedFilters, user);
   const rows = await listReportsForExport(pool, filters, EXPORT_CAP);
 
   if (format === 'pdf') {

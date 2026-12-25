@@ -29,7 +29,7 @@
   },
   "jest": {
     "testEnvironment": "node",
-    "testTimeout": 120000,
+    "testTimeout": 60000,
     "coveragePathIgnorePatterns": [
       "/node_modules/"
     ],
