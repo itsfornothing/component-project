@@ -1,7 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { BellIcon } from '@heroicons/react/24/outline';
 import api from '../services/api.js';
 import { apiErrorMessage } from '../utils/apiError.js';
 import { NOTIFICATIONS_UPDATED_EVENT } from '../components/NotificationBell.jsx';
+import PageHeader from '../components/ui/PageHeader.jsx';
+import Card from '../components/ui/Card.jsx';
+import Button from '../components/ui/Button.jsx';
+import EmptyState from '../components/ui/EmptyState.jsx';
+import ErrorState from '../components/ui/ErrorState.jsx';
+import { SkeletonList } from '../components/ui/Skeleton.jsx';
 
 const LIMIT = 20;
 
@@ -50,65 +57,90 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="page-container notifications-page">
-      <h1>Notifications</h1>
+    <div className="mx-auto w-full max-w-3xl">
+      <PageHeader
+        title="Notifications"
+        description="Updates about your reports and assignments appear here."
+      />
 
       {error && (
-        <p role="alert" className="error-text">
-          {error}
-        </p>
+        <ErrorState
+          title="Couldn’t update notifications"
+          message={error}
+          onRetry={() => loadNotifications(page)}
+          className="mb-5"
+        />
       )}
 
       {loading ? (
-        <p>Loading…</p>
-      ) : notifications.length === 0 ? (
-        <p className="muted-text">You have no notifications yet.</p>
-      ) : (
-        <ul className="notification-list">
+        <SkeletonList rows={3} label="Loading notifications…" />
+      ) : notifications.length === 0 && !error ? (
+        <EmptyState
+          icon={BellIcon}
+          title="No notifications yet"
+          description="When a report you follow changes status or gets assigned, an update will appear here."
+        />
+      ) : notifications.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {notifications.map((notification) => (
             <li key={notification.id}>
-              <button
+              <Card
+                as="button"
                 type="button"
-                className={`notification-item${notification.is_read ? ' is-read' : ' is-unread'}`}
                 onClick={() => markAsRead(notification)}
                 aria-label={`${notification.title}${notification.is_read ? '' : ' (mark as read)'}`}
+                className={`w-full cursor-pointer p-4 text-left transition-colors duration-150 hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${
+                  notification.is_read ? '' : 'border-brand/30 bg-brand-light/40'
+                }`}
               >
-                <span className="notification-item__header">
-                  <strong>{notification.title}</strong>
+                <span className="flex flex-wrap items-center gap-2">
+                  <strong className="text-sm font-semibold text-ink">{notification.title}</strong>
                   {!notification.is_read && (
-                    <span className="notification-item__unread-dot" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand">
+                      <span
+                        className="h-2 w-2 rounded-full bg-attention"
+                        aria-hidden="true"
+                      />
+                      Unread
+                    </span>
                   )}
                 </span>
-                <span className="notification-item__body">{notification.body}</span>
-                <span className="notification-item__time">
-                  {notification.created_at
-                    ? new Date(notification.created_at).toLocaleString()
-                    : ''}
-                </span>
-              </button>
+                {notification.body && (
+                  <span className="mt-1 block text-sm text-ink-secondary">
+                    {notification.body}
+                  </span>
+                )}
+                {notification.created_at && (
+                  <span className="mt-2 block text-xs text-ink-secondary">
+                    {new Date(notification.created_at).toLocaleString()}
+                  </span>
+                )}
+              </Card>
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
 
-      {!loading && (notifications.length > 0 || page > 1) && (
-        <div className="pagination">
-          <button
-            type="button"
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
+      {!loading && !error && notifications.length > 0 && (
+        <nav aria-label="Notification pages" className="mt-6 flex items-center justify-center gap-3">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setPage((current) => Math.max(1, current - 1))}
             disabled={page === 1}
           >
             Previous
-          </button>
-          <span>Page {page}</span>
-          <button
-            type="button"
-            onClick={() => setPage((p) => p + 1)}
+          </Button>
+          <span className="text-sm text-ink-secondary">Page {page}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setPage((current) => current + 1)}
             disabled={notifications.length < LIMIT}
           >
             Next
-          </button>
-        </div>
+          </Button>
+        </nav>
       )}
     </div>
   );

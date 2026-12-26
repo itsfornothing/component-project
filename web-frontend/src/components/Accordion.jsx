@@ -25,17 +25,20 @@ export default function Accordion({ title, children, defaultOpen = false, classN
       <summary
         onClick={handleToggle}
         aria-expanded={isOpen}
-        className="flex items-center justify-between cursor-pointer list-none py-3 px-4 rounded-lg hover:bg-gray-50 transition-colors duration-150"
+        className="flex cursor-pointer list-none items-center justify-between rounded-control px-4 py-3 text-sm font-semibold text-ink transition-colors duration-150 hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
       >
-        <span className="font-medium text-ink-primary">{title}</span>
-        <ChevronDownIcon className="w-5 h-5 text-ink-secondary transition-transform duration-200 group-open:rotate-180" />
+        <span>{title}</span>
+        <ChevronDownIcon
+          className="h-4 w-4 text-ink-secondary transition-transform duration-200 group-open:rotate-180"
+          aria-hidden="true"
+        />
       </summary>
       <div
-        className={`accordion-content overflow-hidden transition-[max-height] duration-200 ease-in-out ${
+        className={`overflow-hidden transition-[max-height] duration-200 ease-in-out ${
           isOpen ? 'max-h-[1000px]' : 'max-h-0'
         }`}
       >
-        <div className="pt-2 pb-4 px-4">{children}</div>
+        <div className="px-4 pb-4 pt-1">{children}</div>
       </div>
     </details>
   );

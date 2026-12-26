@@ -1,32 +1,30 @@
-import React from 'react';
+import React, { forwardRef } from 'react';
+import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 
 /**
- * ⌘K pill widget in the top-right of the nav bar.
- * Platform-aware shortcut label (⌘K on Mac / Ctrl K on Windows).
+ * Compact ⌘K top-bar trigger.
+ * Platform-aware shortcut label (⌘K on Mac / Ctrl K on Windows/Linux).
  */
-export default function SearchWidget({ onClick }) {
+const SearchWidget = forwardRef(function SearchWidget({ onClick }, ref) {
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPod|iPad/.test(navigator.platform);
   const shortcutLabel = isMac ? '⌘K' : 'Ctrl K';
 
   return (
     <button
+      ref={ref}
       type="button"
       onClick={onClick}
-      className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-full text-sm text-ink-secondary hover:border-gray-300 hover:bg-gray-50 transition-colors duration-150"
+      className="inline-flex h-10 items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-sm text-ink-secondary transition-colors duration-150 hover:border-brand/40 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
       aria-label="Open quick actions"
+      aria-haspopup="dialog"
     >
-      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-        />
-      </svg>
-      <span>Search</span>
-      <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-xs font-mono bg-gray-100 border border-gray-300 rounded">
+      <MagnifyingGlassIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="hidden sm:inline">Search</span>
+      <kbd className="hidden items-center rounded-control border border-line bg-canvas px-1.5 py-0.5 font-sans text-xs font-medium text-ink-secondary md:inline-flex">
         {shortcutLabel}
       </kbd>
     </button>
   );
-}
+});
+
+export default SearchWidget;

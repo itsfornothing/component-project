@@ -28,6 +28,9 @@ function renderWithAuth({ isAuthenticated, user, initialPath = '/protected' }, r
             }
           />
           <Route path="/login" element={<div>Login Page</div>} />
+          <Route path="/dashboard" element={<div>Citizen Home</div>} />
+          <Route path="/queue" element={<div>Officer Home</div>} />
+          <Route path="/admin/reports" element={<div>Admin Home</div>} />
         </Routes>
       </MemoryRouter>
     </AuthContext.Provider>
@@ -87,6 +90,24 @@ describe('ProtectedRoute', () => {
         'admin',
       ]);
       expect(screen.getByText(/403/)).toBeInTheDocument();
+    });
+
+    it('offers a button back to the citizen role home on 403', () => {
+      renderWithAuth({ isAuthenticated: true, user: { sub: '1', role: 'citizen' } }, ['admin']);
+      const homeLink = screen.getByRole('link', { name: 'Go to my reports' });
+      expect(homeLink).toHaveAttribute('href', '/dashboard');
+    });
+
+    it('offers a button back to the officer queue on 403', () => {
+      renderWithAuth({ isAuthenticated: true, user: { sub: '2', role: 'officer' } }, ['citizen']);
+      const homeLink = screen.getByRole('link', { name: 'Go to my queue' });
+      expect(homeLink).toHaveAttribute('href', '/queue');
+    });
+
+    it('offers a button back to all reports for an admin on 403', () => {
+      renderWithAuth({ isAuthenticated: true, user: { sub: '3', role: 'admin' } }, ['citizen']);
+      const homeLink = screen.getByRole('link', { name: 'Go to all reports' });
+      expect(homeLink).toHaveAttribute('href', '/admin/reports');
     });
   });
 });

@@ -112,11 +112,13 @@ describe('AnalyticsPage', () => {
     expect(screen.getAllByText('3').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('renders filter controls inside a glass accordion sheet and statuses with StatusBadge', async () => {
+  it('renders filter controls inside a solid accordion sheet and statuses with StatusBadge', async () => {
     const { container } = render(<AnalyticsPage />);
     await screen.findByText('Total reports');
-    const filterAccordion = container.querySelector('details.glass');
+    const filterAccordion = container.querySelector('details');
     expect(filterAccordion).toBeInTheDocument();
+    expect(filterAccordion).not.toHaveClass('glass');
+    expect(filterAccordion.closest('section')).toHaveClass('rounded-card', 'bg-surface');
     expect(within(filterAccordion).getByText('Filters')).toBeInTheDocument();
     expect(within(filterAccordion).getByLabelText('Status filter')).toBeInTheDocument();
 

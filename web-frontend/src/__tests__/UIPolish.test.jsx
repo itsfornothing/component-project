@@ -57,28 +57,28 @@ describe('UI Polish Components', () => {
   });
 
   describe('StatusBadge', () => {
-    it('renders correct color class and dot pulse for Submitted', () => {
+    it('renders correct color classes and a static dot for Submitted', () => {
       const { container } = render(<StatusBadge status="Submitted" />);
 
       expect(screen.getByText('Submitted')).toBeInTheDocument();
 
-      // Check for the pulsing dot with design-token colours
-      const dot = container.querySelector('.animate-pulse');
+      // Design tokens: status colour comes from the dot, text label names it.
+      // Static dots only; no continuous pulse animation.
+      const dot = container.querySelector('.bg-status-Submitted-dot');
       expect(dot).toBeInTheDocument();
-      expect(dot).toHaveClass('bg-status-Submitted-dot');
+      expect(dot).not.toHaveClass('animate-pulse');
       const badge = container.querySelector('span.inline-flex');
       expect(badge).toHaveClass('bg-status-Submitted-bg', 'text-status-Submitted-text');
     });
 
-    it('renders correct color class and dot pulse for Assigned', () => {
+    it('renders correct color classes and a static dot for Assigned', () => {
       const { container } = render(<StatusBadge status="Assigned" />);
 
       expect(screen.getByText('Assigned')).toBeInTheDocument();
 
-      // Check for the pulsing dot
-      const dot = container.querySelector('.animate-pulse');
+      const dot = container.querySelector('.bg-status-Assigned-dot');
       expect(dot).toBeInTheDocument();
-      expect(dot).toHaveClass('bg-status-Assigned-dot');
+      expect(dot).not.toHaveClass('animate-pulse');
     });
 
     it('renders InProgress without pulse', () => {

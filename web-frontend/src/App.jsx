@@ -1,7 +1,8 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
 import AppLayout from './components/AppLayout.jsx';
+import HomeRedirect from './components/HomeRedirect.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import CitizenDashboard from './pages/CitizenDashboard.jsx';
@@ -10,10 +11,12 @@ import ReportDetailPage from './pages/ReportDetailPage.jsx';
 import OfficerQueuePage from './pages/OfficerQueuePage.jsx';
 import AdminUsersPage from './pages/AdminUsersPage.jsx';
 import AdminDepartmentsPage from './pages/AdminDepartmentsPage.jsx';
+import AdminReportsPage from './pages/AdminReportsPage.jsx';
 import AdminAssignPage from './pages/AdminAssignPage.jsx';
 import AnalyticsPage from './pages/AnalyticsPage.jsx';
 import NotificationsPage from './pages/NotificationsPage.jsx';
 import MapViewPage from './pages/MapViewPage.jsx';
+import NotFoundPage from './pages/NotFoundPage.jsx';
 
 function AppPage({ roles, children }) {
   return (
@@ -68,6 +71,14 @@ export default function App() {
 
       {/* Admin-only routes */}
       <Route
+        path="/admin/reports"
+        element={
+          <AppPage roles={['admin']}>
+            <AdminReportsPage />
+          </AppPage>
+        }
+      />
+      <Route
         path="/admin/users"
         element={
           <AppPage roles={['admin']}>
@@ -120,8 +131,9 @@ export default function App() {
         }
       />
 
-      {/* Default redirect */}
-      <Route path="/" element={<Navigate to="/login" replace />} />
+      {/* Root redirect by role, then catch-all 404 */}
+      <Route path="/" element={<HomeRedirect />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

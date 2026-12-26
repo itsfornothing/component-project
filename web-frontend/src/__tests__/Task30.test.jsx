@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import Sidebar from '../components/Sidebar.jsx';
@@ -32,14 +32,15 @@ describe('Task 30: UI design system — tokens, glass surfaces, navigation, and 
         </BrowserRouter>
       );
 
-      // Citizen should see: My Reports, New Report, Map View, Notifications
-      expect(screen.getByText('My Reports')).toBeInTheDocument();
-      expect(screen.getAllByText('New Report').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('Map View').length).toBeGreaterThan(0);
+      // Citizen should see: My reports, New report, Map, Notifications
+      expect(screen.getAllByText('My reports').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('New report').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Map').length).toBeGreaterThan(0);
       expect(screen.getAllByText('Notifications').length).toBeGreaterThan(0);
 
       // Should NOT see officer/admin items
-      expect(screen.queryByText('My Queue')).not.toBeInTheDocument();
+      expect(screen.queryByText('My queue')).not.toBeInTheDocument();
+      expect(screen.queryByText('All reports')).not.toBeInTheDocument();
       expect(screen.queryByText('Users')).not.toBeInTheDocument();
       expect(screen.queryByText('Departments')).not.toBeInTheDocument();
     });
@@ -51,15 +52,16 @@ describe('Task 30: UI design system — tokens, glass surfaces, navigation, and 
         </BrowserRouter>
       );
 
-      // Officer should see: Map View, My Queue, Analytics, Notifications
-      expect(screen.getAllByText('Map View').length).toBeGreaterThan(0);
-      expect(screen.getByText('My Queue')).toBeInTheDocument();
+      // Officer should see: Map, My queue, Analytics, Notifications
+      expect(screen.getAllByText('Map').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('My queue').length).toBeGreaterThan(0);
       expect(screen.getAllByText('Analytics').length).toBeGreaterThan(0);
       expect(screen.getAllByText('Notifications').length).toBeGreaterThan(0);
 
       // Should NOT see citizen-only or admin-only items
-      expect(screen.queryByText('My Reports')).not.toBeInTheDocument();
-      expect(screen.queryByText('New Report')).not.toBeInTheDocument();
+      expect(screen.queryByText('My reports')).not.toBeInTheDocument();
+      expect(screen.queryByText('New report')).not.toBeInTheDocument();
+      expect(screen.queryByText('All reports')).not.toBeInTheDocument();
       expect(screen.queryByText('Users')).not.toBeInTheDocument();
     });
 
@@ -70,17 +72,18 @@ describe('Task 30: UI design system — tokens, glass surfaces, navigation, and 
         </BrowserRouter>
       );
 
-      // Admin should see: Map View, Users, Departments, Analytics, Notifications
-      expect(screen.getAllByText('Map View').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('Users')[0]).toBeInTheDocument(); // May appear in desktop and mobile
+      // Admin should see: All reports, Map, Users, Departments, Analytics, Notifications
+      expect(screen.getAllByText('All reports').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Map').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Users').length).toBeGreaterThan(0);
       expect(screen.getAllByText('Departments').length).toBeGreaterThan(0);
       expect(screen.getAllByText('Analytics').length).toBeGreaterThan(0);
       expect(screen.getAllByText('Notifications').length).toBeGreaterThan(0);
 
       // Should NOT see citizen-only items
-      expect(screen.queryByText('My Reports')).not.toBeInTheDocument();
-      expect(screen.queryByText('New Report')).not.toBeInTheDocument();
-      expect(screen.queryByText('My Queue')).not.toBeInTheDocument();
+      expect(screen.queryByText('My reports')).not.toBeInTheDocument();
+      expect(screen.queryByText('New report')).not.toBeInTheDocument();
+      expect(screen.queryByText('My queue')).not.toBeInTheDocument();
     });
 
     it('applies active route highlight class', () => {
@@ -90,8 +93,33 @@ describe('Task 30: UI design system — tokens, glass surfaces, navigation, and 
         </MemoryRouter>
       );
 
-      const activeLink = screen.getByText('My Reports').closest('a');
+      const activeLink = screen.getAllByText('My reports')[0].closest('a');
       expect(activeLink).toHaveClass('bg-brand-light', 'text-brand', 'font-medium');
+      expect(activeLink).toHaveAttribute('aria-current', 'page');
+    });
+
+    it('keeps My reports highlighted on a report detail child route', () => {
+      render(
+        <MemoryRouter initialEntries={['/reports/report-42']}>
+          <Sidebar role="citizen" />
+        </MemoryRouter>
+      );
+
+      const activeLink = screen.getAllByText('My reports')[0].closest('a');
+      expect(activeLink).toHaveClass('bg-brand-light', 'text-brand');
+      expect(activeLink).toHaveAttribute('aria-current', 'page');
+    });
+
+    it('keeps All reports highlighted on an admin assign child route', () => {
+      render(
+        <MemoryRouter initialEntries={['/admin/assign/report-42']}>
+          <Sidebar role="admin" />
+        </MemoryRouter>
+      );
+
+      const activeLink = screen.getAllByText('All reports')[0].closest('a');
+      expect(activeLink).toHaveClass('bg-brand-light', 'text-brand');
+      expect(activeLink).toHaveAttribute('aria-current', 'page');
     });
 
     it('collapses to an icon rail and expands again', () => {
@@ -219,6 +247,27 @@ describe('Task 30: UI design system — tokens, glass surfaces, navigation, and 
       expect(secondReport).toHaveClass('bg-brand-light');
     });
 
+    it('traps Tab focus inside the dialog, wrapping between the input and last action', () => {
+      render(
+        <BrowserRouter>
+          <QuickActionsModal isOpen={true} onClose={vi.fn()} recentReports={mockRecentReports} />
+        </BrowserRouter>
+      );
+
+      const dialog = screen.getByRole('dialog', { name: 'Quick actions' });
+      const input = screen.getByPlaceholderText(/search reports/i);
+      const buttons = within(dialog).getAllByRole('button');
+      const lastButton = buttons[buttons.length - 1];
+
+      lastButton.focus();
+      fireEvent.keyDown(lastButton, { key: 'Tab' });
+      expect(input).toHaveFocus();
+
+      input.focus();
+      fireEvent.keyDown(input, { key: 'Tab', shiftKey: true });
+      expect(lastButton).toHaveFocus();
+    });
+
     it('typing filters the RECENT list', async () => {
       render(
         <BrowserRouter>
@@ -245,7 +294,7 @@ describe('Task 30: UI design system — tokens, glass surfaces, navigation, and 
       );
     });
 
-    it('clicking New Report navigates to /reports/new', async () => {
+    it('clicking New report navigates to /reports/new', async () => {
       const handleClose = vi.fn();
       render(
         <BrowserRouter>
@@ -253,7 +302,7 @@ describe('Task 30: UI design system — tokens, glass surfaces, navigation, and 
         </BrowserRouter>
       );
 
-      const newReportButton = screen.getByText('New Report').closest('button');
+      const newReportButton = screen.getByText('New report').closest('button');
       await userEvent.click(newReportButton);
 
       expect(mockNavigate).toHaveBeenCalledWith('/reports/new');
@@ -281,7 +330,7 @@ describe('Task 30: UI design system — tokens, glass surfaces, navigation, and 
   });
 
   describe('Glass surfaces', () => {
-    it('.glass class is present on map overlay', () => {
+    it('map overlay is a solid surface, not glass', () => {
       api.get.mockResolvedValue({ data: [] });
 
       const { container } = render(
@@ -291,7 +340,9 @@ describe('Task 30: UI design system — tokens, glass surfaces, navigation, and 
       );
 
       const overlay = container.querySelector('.map-overlay');
-      expect(overlay).toHaveClass('glass');
+      expect(overlay).toBeInTheDocument();
+      expect(overlay).not.toHaveClass('glass');
+      expect(overlay).toHaveClass('rounded-card', 'bg-surface');
     });
 
     it('.glass class is present on quick actions modal', () => {
@@ -327,7 +378,9 @@ describe('Task 30: UI design system — tokens, glass surfaces, navigation, and 
               logout: vi.fn(),
             }}
           >
-            <NotificationBell />
+            <header className="glass">
+              <NotificationBell />
+            </header>
           </AuthContext.Provider>
         </MemoryRouter>
       );
@@ -335,7 +388,13 @@ describe('Task 30: UI design system — tokens, glass surfaces, navigation, and 
       expect(await screen.findByTestId('unread-count')).toHaveTextContent('2');
       await userEvent.click(screen.getByRole('button', { name: /notifications/i }));
       const drawer = await screen.findByTestId('notification-drawer');
-      expect(drawer).toHaveClass('glass', 'rounded-2xl', 'shadow-panel');
+      expect(drawer).toHaveClass('glass', 'rounded-modal', 'shadow-panel');
+      // The drawer is portaled to <body> so the glass header's backdrop-filter
+      // cannot become the containing block for its fixed overlay.
+      expect(drawer.closest('header')).toBeNull();
+      expect(drawer.closest('[data-testid="notification-drawer-overlay"]').parentElement).toBe(
+        document.body
+      );
     });
   });
 
@@ -396,6 +455,47 @@ describe('Task 30: UI design system — tokens, glass surfaces, navigation, and 
       expect(screen.getByText('Cached pothole report')).toBeInTheDocument();
 
       clearRecentReports();
+    });
+
+    it('returns focus to the search trigger after closing the modal with Escape', async () => {
+      clearRecentReports();
+      const mockUser = { role: 'citizen', sub: 'user-1' };
+      const Wrapper = ({ children }) => (
+        <BrowserRouter>
+          <AuthProvider
+            value={{
+              user: mockUser,
+              logout: vi.fn(),
+              login: vi.fn(),
+              isAuthenticated: true,
+            }}
+          >
+            {children}
+          </AuthProvider>
+        </BrowserRouter>
+      );
+
+      render(
+        <Wrapper>
+          <AppLayout>
+            <div>Content</div>
+          </AppLayout>
+        </Wrapper>
+      );
+
+      const trigger = screen.getByRole('button', { name: /open quick actions/i });
+      trigger.focus();
+      fireEvent.click(trigger);
+
+      const input = await screen.findByPlaceholderText(/search reports/i);
+      await waitFor(() => expect(input).toHaveFocus());
+
+      fireEvent.keyDown(input, { key: 'Escape' });
+
+      await waitFor(() =>
+        expect(screen.queryByPlaceholderText(/search reports/i)).not.toBeInTheDocument()
+      );
+      expect(trigger).toHaveFocus();
     });
   });
 });

@@ -1,8 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { ClipboardDocumentListIcon } from '@heroicons/react/24/outline';
 import api from '../services/api.js';
 import { apiErrorMessage } from '../utils/apiError.js';
 import StatusBadge from '../components/StatusBadge.jsx';
+import PageHeader from '../components/ui/PageHeader.jsx';
+import Card from '../components/ui/Card.jsx';
+import Button from '../components/ui/Button.jsx';
+import EmptyState from '../components/ui/EmptyState.jsx';
+import ErrorState from '../components/ui/ErrorState.jsx';
+import { SkeletonList } from '../components/ui/Skeleton.jsx';
+
+const LIMIT = 20;
 
 export default function OfficerQueuePage() {
   const [queue, setQueue] = useState([]);
@@ -11,123 +20,110 @@ export default function OfficerQueuePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const LIMIT = 20;
   const totalPages = Math.max(1, Math.ceil(total / LIMIT));
 
-  useEffect(() => {
+  const loadQueue = useCallback(() => {
+    let cancelled = false;
     setLoading(true);
     setError(null);
     api
       .get('/api/workflow/queue', { params: { page, limit: LIMIT } })
       .then((res) => {
+        if (cancelled) return;
         const data = res.data;
         // workflow-service returns { queue, total, page, limit }
         const list = Array.isArray(data) ? data : (data.queue ?? []);
         setQueue(list);
         setTotal(typeof data?.total === 'number' ? data.total : list.length);
       })
-      .catch((err) => setError(apiErrorMessage(err, 'Failed to load your queue.')))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (!cancelled) setError(apiErrorMessage(err, 'Failed to load your queue.'));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [page]);
 
+  useEffect(() => loadQueue(), [loadQueue]);
+
   return (
-    <div style={{ padding: '1.5rem', maxWidth: '900px', margin: '0 auto' }}>
-      <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '1.5rem' }}>My Queue</h1>
+    <div className="mx-auto w-full max-w-4xl">
+      <PageHeader
+        title="My queue"
+        description="Reports assigned to your department, newest first."
+      />
 
       {error && (
-        <p role="alert" style={{ color: '#9F1239', marginBottom: '1rem' }}>
-          {error}
-        </p>
+        <ErrorState
+          title="Couldn’t load your queue"
+          message={error}
+          onRetry={loadQueue}
+          className="mb-4"
+        />
       )}
 
       {loading ? (
-        <p>Loading…</p>
-      ) : queue.length === 0 ? (
-        <p style={{ color: '#6B7280' }}>No assigned reports in your queue right now.</p>
+        <SkeletonList rows={3} label="Loading queue…" />
+      ) : queue.length === 0 && !error ? (
+        <EmptyState
+          icon={ClipboardDocumentListIcon}
+          title="No assigned reports"
+          description="Nothing is waiting for you right now. Check back after an administrator assigns new work to your department."
+        />
       ) : (
-        <ul
-          style={{
-            listStyle: 'none',
-            padding: 0,
-            margin: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.75rem',
-          }}
-        >
+        <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {queue.map((item) => (
-            <li
-              key={item.assignment_id ?? item.report_id}
-              className="bg-surface-frosted glass rounded-2xl px-5 py-4 shadow-card hover:shadow-panel transition-shadow duration-150"
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'flex-start',
-                }}
-              >
-                <div>
-                  <Link
-                    to={`/reports/${item.report_id}`}
-                    style={{
-                      fontWeight: 600,
-                      color: '#111827',
-                      textDecoration: 'none',
-                      fontSize: '1rem',
-                    }}
-                  >
-                    Report {item.report_id}
-                  </Link>
-                  <p style={{ margin: '0.25rem 0 0', color: '#6B7280', fontSize: '0.875rem' }}>
-                    {item.category ?? 'Uncategorised'} · Assigned{' '}
-                    {item.assigned_at
-                      ? new Date(item.assigned_at).toLocaleDateString()
-                      : 'recently'}
-                  </p>
+            <li key={item.assignment_id ?? item.report_id}>
+              <Card className="p-4 transition-colors duration-150 hover:border-brand/40">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <Link
+                      to={`/reports/${item.report_id}`}
+                      className="text-base font-semibold text-ink underline-offset-2 hover:text-brand hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    >
+                      Report {item.report_id}
+                    </Link>
+                    <p className="mt-1 mb-0 text-sm text-ink-secondary">
+                      {item.category ?? 'Uncategorised'} · Assigned{' '}
+                      {item.assigned_at
+                        ? new Date(item.assigned_at).toLocaleDateString()
+                        : 'recently'}
+                    </p>
+                  </div>
+                  <StatusBadge status={item.status} />
                 </div>
-                <StatusBadge status={item.status} />
-              </div>
+              </Card>
             </li>
           ))}
         </ul>
       )}
 
       {/* Pagination */}
-      {!loading && (queue.length > 0 || page > 1) && (
-        <div
-          style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem', justifyContent: 'center' }}
-        >
-          <button
+      {!loading && !error && (queue.length > 0 || page > 1) && (
+        <nav aria-label="Queue pages" className="mt-6 flex items-center justify-center gap-3">
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page === 1}
-            style={{
-              padding: '0.4rem 1rem',
-              borderRadius: '0.4rem',
-              border: '1px solid #D1D5DB',
-              cursor: page === 1 ? 'default' : 'pointer',
-              opacity: page === 1 ? 0.5 : 1,
-            }}
           >
             Previous
-          </button>
-          <span style={{ lineHeight: '2rem', fontSize: '0.875rem', color: '#6B7280' }}>
+          </Button>
+          <span className="text-sm text-ink-secondary">
             Page {page} of {totalPages}
           </span>
-          <button
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => setPage((p) => p + 1)}
             disabled={page >= totalPages}
-            style={{
-              padding: '0.4rem 1rem',
-              borderRadius: '0.4rem',
-              border: '1px solid #D1D5DB',
-              cursor: page >= totalPages ? 'default' : 'pointer',
-              opacity: page >= totalPages ? 0.5 : 1,
-            }}
           >
             Next
-          </button>
-        </div>
+          </Button>
+        </nav>
       )}
     </div>
   );

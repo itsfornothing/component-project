@@ -2,57 +2,72 @@
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
+    fontSize: {
+      xs: ['13px', { lineHeight: '18px' }],
+      sm: ['14px', { lineHeight: '20px' }],
+      base: ['16px', { lineHeight: '24px' }],
+      xl: ['20px', { lineHeight: '28px' }],
+      '2xl': ['28px', { lineHeight: '34px' }],
+    },
+    borderRadius: {
+      none: '0px',
+      control: '6px',
+      card: '10px',
+      modal: '16px',
+      full: '9999px',
+    },
     extend: {
       colors: {
         brand: {
-          DEFAULT: '#2563EB',
-          hover: '#1D4ED8',
-          light: '#EFF6FF',
+          DEFAULT: '#0B5D66',
+          hover: '#084850',
+          light: '#E6F0EF',
         },
+        canvas: '#EEF2F1',
         surface: {
           DEFAULT: '#FFFFFF',
-          frosted: 'rgba(255,255,255,0.65)',
         },
         ink: {
-          primary: '#111827',
-          secondary: '#6B7280',
-          muted: '#9CA3AF',
+          DEFAULT: '#17252B',
+          primary: '#17252B',
+          secondary: '#526168',
+          muted: '#526168',
         },
+        line: '#CBD5D2',
+        attention: '#E8A317',
         status: {
           Submitted: {
-            bg: '#EFF6FF',
-            text: '#1D4ED8',
-            dot: '#3B82F6',
+            bg: '#E8F1F8',
+            text: '#1D4F6C',
+            dot: '#3978A8',
           },
           Assigned: {
-            bg: '#FFF7ED',
-            text: '#C2410C',
-            dot: '#F97316',
+            bg: '#EFEAF7',
+            text: '#553B8A',
+            dot: '#7B61AD',
           },
           InProgress: {
-            bg: '#FEFCE8',
-            text: '#854D0E',
-            dot: '#EAB308',
+            bg: '#FBF1D6',
+            text: '#6B4A00',
+            dot: '#C8940A',
           },
           Resolved: {
-            bg: '#F0FDF4',
-            text: '#166534',
-            dot: '#22C55E',
+            bg: '#E6F4EC',
+            text: '#1D5C3A',
+            dot: '#2E8B57',
           },
           Rejected: {
-            bg: '#FFF1F2',
-            text: '#9F1239',
-            dot: '#F43F5E',
+            bg: '#FBE9EA',
+            text: '#8A1C24',
+            dot: '#C0392B',
           },
         },
       },
-      backdropBlur: {
-        glass: '12px',
+      fontFamily: {
+        sans: ['"Public Sans"', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
       },
       boxShadow: {
-        glass: '0 4px 24px 0 rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.6)',
-        card: '0 1px 4px 0 rgba(0,0,0,0.06)',
-        panel: '0 8px 32px 0 rgba(0,0,0,0.10)',
+        panel: '0 12px 32px rgba(23, 37, 43, 0.16)',
       },
       keyframes: {
         slideDown: {
@@ -62,9 +77,6 @@ export default {
       },
       animation: {
         slideDown: 'slideDown 150ms ease-out',
-      },
-      backgroundImage: {
-        'gradient-radial': 'radial-gradient(ellipse at center, var(--tw-gradient-stops))',
       },
     },
   },

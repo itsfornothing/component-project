@@ -1,33 +1,6 @@
-/* Frosted-glass surface utility */
+/* Frosted glass is reserved for the top bar, modal and notification drawer. */
 .glass {
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(12px) saturate(180%);
-  -webkit-backdrop-filter: blur(12px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow:
-    0 4px 24px 0 rgba(0, 0, 0, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.6);
-}
-
-@keyframes fly-loop {
-  0% {
-    transform: translate(0, 0) rotate(-45deg);
-    opacity: 1;
-  }
-  45% {
-    transform: translate(14px, -14px) rotate(-45deg);
-    opacity: 0;
-  }
-  46% {
-    transform: translate(-14px, 14px) rotate(-45deg);
-    opacity: 0;
-  }
-  100% {
-    transform: translate(0, 0) rotate(-45deg);
-    opacity: 1;
-  }
-}
-
-.cta-icon-fly {
-  animation: fly-loop 1.2s ease-in-out infinite;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
 }

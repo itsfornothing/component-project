@@ -1,10 +1,18 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { BuildingOffice2Icon } from '@heroicons/react/24/outline';
 import api from '../services/api.js';
 import { apiErrorMessage, statusCode } from '../utils/apiError.js';
+import PageHeader from '../components/ui/PageHeader.jsx';
+import Card from '../components/ui/Card.jsx';
+import Button from '../components/ui/Button.jsx';
+import Input from '../components/ui/Input.jsx';
+import EmptyState from '../components/ui/EmptyState.jsx';
+import ErrorState from '../components/ui/ErrorState.jsx';
+import { SkeletonList } from '../components/ui/Skeleton.jsx';
 
 export default function AdminDepartmentsPage() {
   const [departments, setDepartments] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
 
@@ -105,163 +113,138 @@ export default function AdminDepartmentsPage() {
       );
   }
 
-  const inputStyle = {
-    padding: '0.4rem 0.6rem',
-    borderRadius: '0.4rem',
-    border: '1px solid #D1D5DB',
-    fontSize: '0.875rem',
-  };
-
   return (
-    <div style={{ padding: '1.5rem', maxWidth: '900px', margin: '0 auto' }}>
-      <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '1.5rem' }}>Departments</h1>
+    <div className="mx-auto w-full max-w-4xl">
+      <PageHeader
+        title="Departments"
+        description="Create and maintain the city departments that reports are assigned to."
+      />
 
       {error && (
-        <p role="alert" style={{ color: '#9F1239', marginBottom: '1rem' }}>
-          {error}
-        </p>
+        <ErrorState
+          title="Something went wrong"
+          message={error}
+          onRetry={loadDepartments}
+          className="mb-5"
+        />
       )}
       {notice && (
-        <p role="status" style={{ color: '#166534', marginBottom: '1rem' }}>
+        <p
+          role="status"
+          className="mb-5 mt-0 rounded-control border border-status-Resolved-dot/40 bg-status-Resolved-bg px-4 py-2.5 text-sm font-medium text-status-Resolved-text"
+        >
           {notice}
         </p>
       )}
 
-      {/* Create form */}
-      <form
-        onSubmit={handleCreate}
-        style={{
-          display: 'flex',
-          gap: '0.75rem',
-          flexWrap: 'wrap',
-          alignItems: 'flex-end',
-          marginBottom: '2rem',
-          padding: '1rem',
-          border: '1px solid #E5E7EB',
-          borderRadius: '0.75rem',
-          backgroundColor: '#fff',
-        }}
-      >
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          Name
-          <input
-            aria-label="Department name"
+      <Card className="mb-6">
+        <h2 className="mb-4 mt-0 text-base font-semibold text-ink">Create department</h2>
+        <form
+          onSubmit={handleCreate}
+          className="grid grid-cols-1 items-end gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]"
+        >
+          <Input
+            id="department-name"
+            label="Department name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            style={inputStyle}
             required
           />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', flexGrow: 1 }}>
-          Description
-          <input
-            aria-label="Department description"
+          <Input
+            id="department-description"
+            label="Department description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            style={inputStyle}
           />
-        </label>
-        <button
-          type="submit"
-          disabled={saving}
-          style={{
-            backgroundColor: '#2563EB',
-            color: '#fff',
-            padding: '0.5rem 1.25rem',
-            borderRadius: '0.5rem',
-            border: 'none',
-            fontWeight: 600,
-          }}
-        >
-          {saving ? 'Creating…' : 'Add Department'}
-        </button>
-      </form>
+          <Button type="submit" loading={saving} className="justify-self-start">
+            {saving ? 'Creating…' : 'Add Department'}
+          </Button>
+        </form>
+      </Card>
 
       {loading ? (
-        <p>Loading…</p>
-      ) : departments.length === 0 ? (
-        <p style={{ color: '#6B7280' }}>No departments yet. Create the first one above.</p>
-      ) : (
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.75rem' }}>
+        <SkeletonList rows={3} label="Loading departments…" />
+      ) : departments.length === 0 && !error ? (
+        <EmptyState
+          icon={BuildingOffice2Icon}
+          title="No departments yet"
+          description="Create the first department using the form above so reports can be assigned to the right team."
+        />
+      ) : departments.length > 0 ? (
+        <ul className="m-0 grid list-none gap-3 p-0">
           {departments.map((dept) => (
-            <li
-              key={dept.id}
-              style={{
-                border: '1px solid #E5E7EB',
-                borderRadius: '0.75rem',
-                padding: '1rem 1.25rem',
-                backgroundColor: '#fff',
-              }}
-            >
-              {editingId === dept.id ? (
-                <form
-                  onSubmit={handleSaveEdit}
-                  style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}
-                >
-                  <input
-                    aria-label="Edit department name"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    style={inputStyle}
-                    required
-                  />
-                  <input
-                    aria-label="Edit department description"
-                    value={editDescription}
-                    onChange={(e) => setEditDescription(e.target.value)}
-                    style={{ ...inputStyle, flexGrow: 1 }}
-                  />
-                  <button
-                    type="submit"
-                    style={{
-                      backgroundColor: '#2563EB',
-                      color: '#fff',
-                      padding: '0.4rem 1rem',
-                      borderRadius: '0.4rem',
-                      border: 'none',
-                      fontWeight: 600,
-                    }}
+            <li key={dept.id}>
+              <Card className="p-4">
+                {editingId === dept.id ? (
+                  <form
+                    onSubmit={handleSaveEdit}
+                    className="flex flex-wrap items-end gap-3"
+                    aria-label={`Edit ${dept.name}`}
                   >
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingId(null)}
-                    style={{
-                      padding: '0.4rem 1rem',
-                      borderRadius: '0.4rem',
-                      border: '1px solid #D1D5DB',
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </form>
-              ) : (
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem' }}>
-                  <div>
-                    <p style={{ margin: 0, fontWeight: 600, color: '#111827' }}>{dept.name}</p>
-                    <p style={{ margin: '0.25rem 0 0', color: '#6B7280', fontSize: '0.875rem' }}>
-                      {dept.description || 'No description'}
-                    </p>
+                    <Input
+                      id={`edit-name-${dept.id}`}
+                      label="Name"
+                      aria-label="Edit department name"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      required
+                      containerClassName="min-w-[160px] flex-1"
+                    />
+                    <Input
+                      id={`edit-description-${dept.id}`}
+                      label="Description"
+                      aria-label="Edit department description"
+                      value={editDescription}
+                      onChange={(e) => setEditDescription(e.target.value)}
+                      containerClassName="min-w-[200px] flex-[2]"
+                    />
+                    <div className="flex gap-2">
+                      <Button type="submit" size="sm">
+                        Save
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setEditingId(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="m-0 font-semibold text-ink">{dept.name}</p>
+                      <p className="mb-0 mt-1 text-sm text-ink-secondary">
+                        {dept.description || 'No description'}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => startEdit(dept)}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        onClick={() => handleDelete(dept)}
+                      >
+                        Delete
+                      </Button>
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                    <button type="button" onClick={() => startEdit(dept)} style={inputStyle}>
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(dept)}
-                      style={{ ...inputStyle, color: '#9F1239' }}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              )}
+                )}
+              </Card>
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
     </div>
   );
 }

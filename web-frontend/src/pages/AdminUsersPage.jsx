@@ -1,6 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { UsersIcon } from '@heroicons/react/24/outline';
 import api from '../services/api.js';
 import { apiErrorMessage } from '../utils/apiError.js';
+import PageHeader from '../components/ui/PageHeader.jsx';
+import Card from '../components/ui/Card.jsx';
+import Button from '../components/ui/Button.jsx';
+import Input from '../components/ui/Input.jsx';
+import Select from '../components/ui/Select.jsx';
+import EmptyState from '../components/ui/EmptyState.jsx';
+import ErrorState from '../components/ui/ErrorState.jsx';
+import { SkeletonList } from '../components/ui/Skeleton.jsx';
 
 const LIMIT = 20;
 
@@ -15,7 +24,7 @@ export default function AdminUsersPage() {
   const [roleFilter, setRoleFilter] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
 
@@ -75,6 +84,14 @@ export default function AdminUsersPage() {
     setPage(1);
   }
 
+  function clearFilters() {
+    setRoleFilter('');
+    setDeptFilter('');
+    setAppliedRole('');
+    setAppliedDept('');
+    setPage(1);
+  }
+
   function handleCreateUser(e) {
     e.preventDefault();
     setSaving(true);
@@ -126,153 +143,78 @@ export default function AdminUsersPage() {
       .catch((err) => setError(apiErrorMessage(err, 'Failed to update user.')));
   }
 
-  const inputStyle = {
-    padding: '0.4rem 0.6rem',
-    borderRadius: '0.4rem',
-    border: '1px solid #D1D5DB',
-    fontSize: '0.875rem',
-  };
+  const hasActiveFilters = Boolean(appliedRole || appliedDept || roleFilter || deptFilter);
 
   return (
-    <div style={{ padding: '1.5rem', maxWidth: '1100px', margin: '0 auto' }}>
-      <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '1.5rem' }}>Users</h1>
+    <div className="mx-auto w-full max-w-6xl">
+      <PageHeader
+        title="Users"
+        description="Create accounts and manage roles, departments and access."
+      />
 
       {error && (
-        <p role="alert" style={{ color: '#9F1239', marginBottom: '1rem' }}>
-          {error}
-        </p>
+        <ErrorState
+          title="Something went wrong"
+          message={error}
+          onRetry={() => loadUsers(page)}
+          className="mb-5"
+        />
       )}
       {notice && (
-        <p role="status" style={{ color: '#166534', marginBottom: '1rem' }}>
+        <p
+          role="status"
+          className="mb-5 mt-0 rounded-control border border-status-Resolved-dot/40 bg-status-Resolved-bg px-4 py-2.5 text-sm font-medium text-status-Resolved-text"
+        >
           {notice}
         </p>
       )}
 
-      {/* Filters */}
-      <form
-        onSubmit={applyFilters}
-        style={{
-          display: 'flex',
-          gap: '0.75rem',
-          flexWrap: 'wrap',
-          alignItems: 'flex-end',
-          marginBottom: '1.5rem',
-        }}
-      >
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          Role
-          <select
-            aria-label="Filter by role"
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            style={inputStyle}
-          >
-            <option value="">All roles</option>
-            <option value="citizen">citizen</option>
-            <option value="officer">officer</option>
-            <option value="admin">admin</option>
-          </select>
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          Department
-          <select
-            aria-label="Filter by department"
-            value={deptFilter}
-            onChange={(e) => setDeptFilter(e.target.value)}
-            style={inputStyle}
-          >
-            <option value="">All departments</option>
-            {departments.map((dept) => (
-              <option key={dept.id} value={dept.id}>
-                {dept.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="submit"
-          style={{
-            backgroundColor: '#2563EB',
-            color: '#fff',
-            padding: '0.5rem 1.25rem',
-            borderRadius: '0.5rem',
-            border: 'none',
-            fontWeight: 600,
-          }}
+      <Card className="mb-6">
+        <h2 className="mb-4 mt-0 text-base font-semibold text-ink">Create user</h2>
+        <form
+          onSubmit={handleCreateUser}
+          className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 lg:grid-cols-3"
         >
-          Apply Filters
-        </button>
-      </form>
-
-      {/* Create-user form */}
-      <form
-        onSubmit={handleCreateUser}
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: '0.75rem',
-          alignItems: 'end',
-          padding: '1rem',
-          border: '1px solid #E5E7EB',
-          borderRadius: '0.75rem',
-          backgroundColor: '#fff',
-          marginBottom: '2rem',
-        }}
-      >
-        <h2 style={{ gridColumn: '1 / -1', fontSize: '1rem', fontWeight: 600, margin: 0 }}>
-          Create User
-        </h2>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          Full name
-          <input
-            aria-label="Full name"
+          <Input
+            id="create-full-name"
+            label="Full name"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            style={inputStyle}
             required
+            autoComplete="name"
           />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          Email
-          <input
-            aria-label="Email"
+          <Input
+            id="create-email"
+            label="Email"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            style={inputStyle}
             required
+            autoComplete="off"
           />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          Password
-          <input
-            aria-label="Password"
+          <Input
+            id="create-password"
+            label="Password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            style={inputStyle}
             required
+            autoComplete="new-password"
           />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          Role
-          <select
-            aria-label="Role"
+          <Select
+            id="create-role"
+            label="Role"
             value={role}
             onChange={(e) => setRole(e.target.value)}
-            style={inputStyle}
           >
-            <option value="officer">officer</option>
-            <option value="admin">admin</option>
-          </select>
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          Department
-          <select
-            aria-label="Department"
+            <option value="officer">Officer</option>
+            <option value="admin">Admin</option>
+          </Select>
+          <Select
+            id="create-department"
+            label="Department"
             value={departmentId}
             onChange={(e) => setDepartmentId(e.target.value)}
-            style={inputStyle}
           >
             <option value="">No department</option>
             {departments.map((dept) => (
@@ -280,96 +222,146 @@ export default function AdminUsersPage() {
                 {dept.name}
               </option>
             ))}
-          </select>
-        </label>
-        <button
-          type="submit"
-          disabled={saving}
-          style={{
-            backgroundColor: '#2563EB',
-            color: '#fff',
-            padding: '0.5rem 1.25rem',
-            borderRadius: '0.5rem',
-            border: 'none',
-            fontWeight: 600,
-          }}
-        >
-          {saving ? 'Creating…' : 'Create User'}
-        </button>
-      </form>
+          </Select>
+          <Button type="submit" loading={saving} className="justify-self-start">
+            {saving ? 'Creating…' : 'Create User'}
+          </Button>
+        </form>
+      </Card>
 
-      {/* Users table */}
-      {loading ? (
-        <p>Loading…</p>
-      ) : users.length === 0 ? (
-        <p style={{ color: '#6B7280' }}>No users match the current filters.</p>
-      ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
-          <thead>
-            <tr style={{ borderBottom: '2px solid #E5E7EB', textAlign: 'left', color: '#6B7280' }}>
-              <th style={{ padding: '0.5rem 0.75rem' }}>Name</th>
-              <th style={{ padding: '0.5rem 0.75rem' }}>Email</th>
-              <th style={{ padding: '0.5rem 0.75rem' }}>Role</th>
-              <th style={{ padding: '0.5rem 0.75rem' }}>Department</th>
-              <th style={{ padding: '0.5rem 0.75rem' }}>Active</th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((user) => (
-              <tr key={user.user_id} style={{ borderBottom: '1px solid #E5E7EB' }}>
-                <td style={{ padding: '0.5rem 0.75rem', fontWeight: 600 }}>{user.full_name}</td>
-                <td style={{ padding: '0.5rem 0.75rem', color: '#6B7280' }}>{user.email}</td>
-                <td style={{ padding: '0.5rem 0.75rem' }}>{user.role}</td>
-                <td style={{ padding: '0.5rem 0.75rem' }}>
-                  <select
-                    aria-label={`Department for ${user.full_name}`}
-                    value={user.department_id ?? ''}
-                    onChange={(e) => handleDepartmentChange(user, e.target.value)}
-                    style={inputStyle}
-                  >
-                    <option value="">No department</option>
-                    {departments.map((dept) => (
-                      <option key={dept.id} value={dept.id}>
-                        {dept.name}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td style={{ padding: '0.5rem 0.75rem' }}>
-                  <button type="button" onClick={() => handleToggleActive(user)} style={inputStyle}>
-                    {user.is_active ? 'Deactivate' : 'Activate'}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <section aria-labelledby="all-users-heading">
+        <h2 id="all-users-heading" className="mb-3 mt-0 text-xl font-semibold text-ink">
+          All users
+        </h2>
 
-      {/* Pagination */}
-      {!loading && users.length > 0 && (
-        <div
-          style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem', justifyContent: 'center' }}
-        >
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page === 1}
-            style={{ ...inputStyle, opacity: page === 1 ? 0.5 : 1 }}
+        <Card className="mb-4 p-4">
+          <form
+            onSubmit={applyFilters}
+            className="flex flex-wrap items-end gap-4"
+            aria-label="Filter users"
           >
-            Previous
-          </button>
-          <span style={{ lineHeight: '2rem', fontSize: '0.875rem', color: '#6B7280' }}>
-            Page {page} of {pagination.pages ?? 1}
-          </span>
-          <button
-            onClick={() => setPage((p) => p + 1)}
-            disabled={page >= (pagination.pages ?? 1)}
-            style={{ ...inputStyle, opacity: page >= (pagination.pages ?? 1) ? 0.5 : 1 }}
-          >
-            Next
-          </button>
-        </div>
-      )}
+            <Select
+              id="filter-role"
+              label="Role"
+              aria-label="Filter by role"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              containerClassName="w-full sm:w-44"
+            >
+              <option value="">All roles</option>
+              <option value="citizen">Citizen</option>
+              <option value="officer">Officer</option>
+              <option value="admin">Admin</option>
+            </Select>
+            <Select
+              id="filter-department"
+              label="Department"
+              aria-label="Filter by department"
+              value={deptFilter}
+              onChange={(e) => setDeptFilter(e.target.value)}
+              containerClassName="w-full sm:w-52"
+            >
+              <option value="">All departments</option>
+              {departments.map((dept) => (
+                <option key={dept.id} value={dept.id}>
+                  {dept.name}
+                </option>
+              ))}
+            </Select>
+            <Button type="submit" variant="secondary">
+              Apply Filters
+            </Button>
+          </form>
+        </Card>
+
+        {loading ? (
+          <SkeletonList rows={4} label="Loading users…" />
+        ) : users.length === 0 && !error ? (
+          <EmptyState
+            icon={UsersIcon}
+            title="No users found"
+            description="Adjust or clear the filters to see more accounts, or create a new user using the form above."
+            action={
+              hasActiveFilters ? (
+                <Button variant="secondary" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : users.length > 0 ? (
+          <div className="overflow-x-auto rounded-card border border-line bg-surface">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead className="border-b border-line bg-canvas text-xs text-ink-secondary">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Name</th>
+                  <th className="px-4 py-3 font-semibold">Email</th>
+                  <th className="px-4 py-3 font-semibold">Role</th>
+                  <th className="px-4 py-3 font-semibold">Department</th>
+                  <th className="px-4 py-3 font-semibold">Active</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((user) => (
+                  <tr key={user.user_id} className="border-b border-line last:border-b-0">
+                    <td className="px-4 py-3 font-semibold text-ink">{user.full_name}</td>
+                    <td className="px-4 py-3 text-ink-secondary">{user.email}</td>
+                    <td className="px-4 py-3 capitalize text-ink">{user.role}</td>
+                    <td className="px-4 py-3">
+                      <Select
+                        aria-label={`Department for ${user.full_name}`}
+                        value={user.department_id ?? ''}
+                        onChange={(e) => handleDepartmentChange(user, e.target.value)}
+                        containerClassName="min-w-[160px]"
+                      >
+                        <option value="">No department</option>
+                        {departments.map((dept) => (
+                          <option key={dept.id} value={dept.id}>
+                            {dept.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleToggleActive(user)}
+                      >
+                        {user.is_active ? 'Deactivate' : 'Activate'}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+
+        {!loading && users.length > 0 && (
+          <nav aria-label="User pages" className="mt-6 flex items-center justify-center gap-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={page === 1}
+            >
+              Previous
+            </Button>
+            <span className="text-sm text-ink-secondary">
+              Page {page} of {pagination.pages ?? 1}
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPage((current) => current + 1)}
+              disabled={page >= (pagination.pages ?? 1)}
+            >
+              Next
+            </Button>
+          </nav>
+        )}
+      </section>
     </div>
   );
 }

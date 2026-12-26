@@ -1,22 +1,39 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  MagnifyingGlassIcon,
+  DocumentTextIcon,
+  PlusIcon,
+  MapIcon,
+  BellIcon,
+  ClipboardDocumentListIcon,
+  InboxIcon,
+} from '@heroicons/react/24/outline';
 import { cn } from '../utils/cn.js';
 import StatusBadge from './StatusBadge.jsx';
 
+const isMacPlatform = () =>
+  typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+
 /**
- * Quick Actions modal (⌘K).
- * Opens on ⌘K / Ctrl K keydown or on widget click.
- * .glass surface, max-w-xl, slide-down + fade-in 150ms animation.
- * Autofocused text input; two sections: RECENT and QUICK ACTIONS.
- * Real-time client-side filtering (300ms debounce).
- * Keyboard navigation: arrow keys, Enter, Escape.
+ * Quick actions modal (⌘K / Ctrl K).
+ * Frosted glass surface, 150 ms slide-down, autofocused search input,
+ * arrow-key navigation, Enter to run, Escape to close, focus trapped in the
+ * dialog and returned to the trigger on close.
  */
-export default function QuickActionsModal({ isOpen, onClose, recentReports = [] }) {
+export default function QuickActionsModal({
+  isOpen,
+  onClose,
+  recentReports = [],
+  role = 'citizen',
+  returnFocusRef = null,
+}) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
+  const dialogRef = useRef(null);
 
   // Debounce the query
   useEffect(() => {
@@ -24,29 +41,49 @@ export default function QuickActionsModal({ isOpen, onClose, recentReports = [] 
     return () => clearTimeout(timer);
   }, [query]);
 
-  // Auto-focus input when modal opens
+  // When the modal opens, focus the input and remember where focus came from.
+  // When it closes, return focus to the trigger.
   useEffect(() => {
-    if (isOpen && inputRef.current) {
-      inputRef.current.focus();
-      setQuery('');
-      setDebouncedQuery('');
-      setSelectedIndex(0);
-    }
-  }, [isOpen]);
+    if (!isOpen) return undefined;
 
-  // Global ⌘N / ⌘M shortcuts while the modal is open.
+    const previousFocus = document.activeElement;
+    if (inputRef.current) {
+      inputRef.current.focus();
+    }
+    setQuery('');
+    setDebouncedQuery('');
+    setSelectedIndex(0);
+
+    return () => {
+      const target = returnFocusRef?.current || previousFocus;
+      if (target && typeof target.focus === 'function') {
+        target.focus();
+      }
+    };
+  }, [isOpen, returnFocusRef]);
+
+  const isMac = isMacPlatform();
+  const modLabel = isMac ? '⌘' : 'Ctrl+';
+  const shiftLabel = isMac ? '⇧' : 'Shift+';
+
+  // Global role-appropriate shortcuts while the modal is open.
   useEffect(() => {
     if (!isOpen) return undefined;
     const handleGlobalKeyDown = (e) => {
-      const isMac = /Mac|iPhone|iPod|iPad/.test(navigator.platform);
-      const modKey = isMac ? e.metaKey : e.ctrlKey;
+      const mac = isMacPlatform();
+      const modKey = mac ? e.metaKey : e.ctrlKey;
       if (!modKey) return;
       const key = e.key.toLowerCase();
-      if (key === 'n') {
+
+      if (key === 'n' && e.shiftKey) {
+        e.preventDefault();
+        navigate('/notifications');
+        onClose();
+      } else if (!e.shiftKey && key === 'n' && role === 'citizen') {
         e.preventDefault();
         navigate('/reports/new');
         onClose();
-      } else if (key === 'm') {
+      } else if (!e.shiftKey && key === 'm') {
         e.preventDefault();
         navigate('/map');
         onClose();
@@ -54,38 +91,54 @@ export default function QuickActionsModal({ isOpen, onClose, recentReports = [] 
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [isOpen, navigate, onClose]);
+  }, [isOpen, navigate, onClose, role]);
 
   if (!isOpen) return null;
 
-  // Quick actions
   const quickActions = [
+    ...(role === 'citizen'
+      ? [
+          {
+            label: 'New report',
+            shortcut: `${modLabel}N`,
+            Icon: PlusIcon,
+            action: () => {
+              navigate('/reports/new');
+              onClose();
+            },
+          },
+        ]
+      : []),
+    ...(role === 'officer'
+      ? [
+          {
+            label: 'My queue',
+            shortcut: '',
+            Icon: ClipboardDocumentListIcon,
+            action: () => {
+              navigate('/queue');
+              onClose();
+            },
+          },
+        ]
+      : []),
+    ...(role === 'admin'
+      ? [
+          {
+            label: 'All reports',
+            shortcut: '',
+            Icon: InboxIcon,
+            action: () => {
+              navigate('/admin/reports');
+              onClose();
+            },
+          },
+        ]
+      : []),
     {
-      label: 'New Report',
-      shortcut: '⌘N',
-      icon: (
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-        </svg>
-      ),
-      action: () => {
-        navigate('/reports/new');
-        onClose();
-      },
-    },
-    {
-      label: 'Open Map',
-      shortcut: '⌘M',
-      icon: (
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"
-          />
-        </svg>
-      ),
+      label: 'Open map',
+      shortcut: `${modLabel}M`,
+      Icon: MapIcon,
       action: () => {
         navigate('/map');
         onClose();
@@ -93,17 +146,8 @@ export default function QuickActionsModal({ isOpen, onClose, recentReports = [] 
     },
     {
       label: 'Notifications',
-      shortcut: '⌘⇧N',
-      icon: (
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-          />
-        </svg>
-      ),
+      shortcut: `${modLabel}${shiftLabel}N`,
+      Icon: BellIcon,
       action: () => {
         navigate('/notifications');
         onClose();
@@ -113,7 +157,6 @@ export default function QuickActionsModal({ isOpen, onClose, recentReports = [] 
 
   const normalizedQuery = debouncedQuery.toLowerCase();
 
-  // Filter recent reports (client-side, debounced)
   const filteredRecent = recentReports
     .filter(
       (report) =>
@@ -122,174 +165,169 @@ export default function QuickActionsModal({ isOpen, onClose, recentReports = [] 
     )
     .slice(0, 5);
 
-  // Filter quick actions
   const filteredActions = quickActions.filter((action) =>
     action.label.toLowerCase().includes(normalizedQuery)
   );
 
-  // All items (for keyboard navigation)
   const allItems = [
     ...filteredRecent.map((r) => ({ type: 'report', data: r })),
     ...filteredActions.map((a) => ({ type: 'action', data: a })),
   ];
 
-  // Handle keyboard navigation
+  const activeIndex = allItems.length === 0 ? -1 : Math.min(selectedIndex, allItems.length - 1);
+
   const handleKeyDown = (e) => {
-    if (allItems.length === 0) {
-      if (e.key === 'Escape') {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+
+    if (e.key === 'Tab') {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusables = Array.from(
+        dialog.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || !dialog.contains(document.activeElement)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last) {
         e.preventDefault();
-        onClose();
+        first.focus();
       }
       return;
     }
+
+    if (allItems.length === 0) return;
+
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev + 1) % allItems.length);
+      setSelectedIndex((prev) => (activeIndex + 1 + allItems.length) % allItems.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev - 1 + allItems.length) % allItems.length);
+      setSelectedIndex((prev) => (activeIndex - 1 + allItems.length) % allItems.length);
     } else if (e.key === 'Enter') {
+      const item = allItems[activeIndex];
+      if (!item) return;
       e.preventDefault();
-      if (allItems[selectedIndex]) {
-        const item = allItems[selectedIndex];
-        if (item.type === 'report') {
-          navigate(`/reports/${item.data.id}`);
-          onClose();
-        } else if (item.type === 'action') {
-          item.data.action();
-        }
+      if (item.type === 'report') {
+        navigate(`/reports/${item.data.id}`);
+        onClose();
+      } else if (item.type === 'action') {
+        item.data.action();
       }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
     }
   };
 
   return (
     <div
-      className="fixed inset-0 bg-black/30 z-50 flex items-start justify-center pt-24 px-4"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-ink/30 px-4 pt-20 sm:pt-24"
       onClick={onClose}
     >
       <div
-        className="glass rounded-2xl shadow-panel max-w-xl w-full animate-slideDown transition-all duration-150 ease-out"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Quick actions"
+        className="glass animate-slideDown w-full max-w-xl rounded-modal border border-line shadow-panel transition-all duration-150 ease-out"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        {/* Search input */}
-        <div className="p-4 border-b border-gray-200/50">
-          <div className="flex items-center gap-2">
-            <svg
-              className="w-5 h-5 text-ink-muted"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-              />
-            </svg>
+        <div className="border-b border-line p-3">
+          <div className="flex items-center gap-2 rounded-control bg-surface px-3">
+            <MagnifyingGlassIcon className="h-5 w-5 shrink-0 text-ink-secondary" aria-hidden="true" />
             <input
               ref={inputRef}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search reports, actions…"
-              className="flex-1 outline-none bg-transparent text-ink-primary placeholder-ink-muted"
+              aria-label="Search reports and actions"
+              className="h-10 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-secondary sm:text-sm"
             />
           </div>
         </div>
 
-        {/* Results */}
-        <div className="max-h-96 overflow-y-auto">
-          {/* RECENT section */}
+        <div className="max-h-[min(30rem,calc(100vh-11rem))] overflow-y-auto p-2">
           {filteredRecent.length > 0 && (
-            <div className="p-2">
-              <div className="px-3 py-2 text-xs font-semibold text-ink-muted uppercase tracking-wider">
-                Recent
-              </div>
-              {filteredRecent.map((report, idx) => {
-                const globalIdx = idx;
-                return (
-                  <button
-                    key={report.id}
-                    type="button"
-                    onClick={() => {
-                      navigate(`/reports/${report.id}`);
-                      onClose();
-                    }}
-                    className={cn(
-                      'w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors duration-100',
-                      selectedIndex === globalIdx
-                        ? 'bg-brand-light text-brand'
-                        : 'text-ink-primary hover:bg-gray-100'
-                    )}
-                  >
-                    <svg
-                      className="w-5 h-5 flex-shrink-0"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                      />
-                    </svg>
-                    <div className="flex-1 min-w-0">
-                      <div className="font-medium truncate">{report.title}</div>
-                      <div className="flex items-center gap-1.5 text-xs text-ink-muted">
-                        <span>#{report.id?.slice(0, 8)}</span>
-                        <span aria-hidden="true">·</span>
-                        <StatusBadge status={report.status} />
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="pb-1">
+              <div className="px-3 py-2 text-xs font-semibold text-ink-secondary">Recent</div>
+              {filteredRecent.map((report, idx) => (
+                <button
+                  key={report.id}
+                  type="button"
+                  onClick={() => {
+                    navigate(`/reports/${report.id}`);
+                    onClose();
+                  }}
+                  className={cn(
+                    'flex w-full items-center gap-3 rounded-control px-3 py-2 text-left transition-colors duration-150',
+                    activeIndex === idx
+                      ? 'bg-brand-light text-brand'
+                      : 'text-ink hover:bg-canvas'
+                  )}
+                >
+                  <DocumentTextIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{report.title}</span>
+                    <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-secondary">
+                      <span>#{report.id?.slice(0, 8)}</span>
+                      <span aria-hidden="true">·</span>
+                      <StatusBadge status={report.status} />
+                    </span>
+                  </span>
+                </button>
+              ))}
             </div>
           )}
 
-          {/* QUICK ACTIONS section */}
           {filteredActions.length > 0 && (
-            <div className="p-2">
-              <div className="px-3 py-2 text-xs font-semibold text-ink-muted uppercase tracking-wider">
-                Quick Actions
+            <div className="pb-1">
+              <div className="px-3 py-2 text-xs font-semibold text-ink-secondary">
+                Quick actions
               </div>
               {filteredActions.map((action, idx) => {
                 const globalIdx = filteredRecent.length + idx;
+                const Icon = action.Icon;
                 return (
                   <button
                     key={action.label}
                     type="button"
                     onClick={action.action}
                     className={cn(
-                      'w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left transition-colors duration-100',
-                      selectedIndex === globalIdx
+                      'flex w-full items-center justify-between gap-3 rounded-control px-3 py-2 text-left transition-colors duration-150',
+                      activeIndex === globalIdx
                         ? 'bg-brand-light text-brand'
-                        : 'text-ink-primary hover:bg-gray-100'
+                        : 'text-ink hover:bg-canvas'
                     )}
                   >
-                    <div className="flex items-center gap-3">
-                      {action.icon}
-                      <span className="font-medium">{action.label}</span>
-                    </div>
-                    <kbd className="px-1.5 py-0.5 text-xs font-mono bg-gray-100 border border-gray-300 rounded">
-                      {action.shortcut}
-                    </kbd>
+                    <span className="flex items-center gap-3">
+                      <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                      <span className="text-sm font-medium">{action.label}</span>
+                    </span>
+                    {action.shortcut && (
+                      <kbd className="rounded-control border border-line bg-surface px-1.5 py-0.5 font-sans text-xs font-medium text-ink-secondary">
+                        {action.shortcut}
+                      </kbd>
+                    )}
                   </button>
                 );
               })}
             </div>
           )}
 
-          {/* No results */}
           {allItems.length === 0 && (
-            <div className="p-8 text-center text-ink-muted">No results found</div>
+            <div className="px-6 py-10 text-center text-sm text-ink-secondary">
+              No results found. Try a report title or action name.
+            </div>
           )}
         </div>
       </div>

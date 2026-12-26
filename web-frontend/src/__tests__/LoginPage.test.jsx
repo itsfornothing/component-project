@@ -51,6 +51,7 @@ function renderLoginPage(authOverrides = {}, initialEntries = ['/login']) {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/dashboard" element={<div>Citizen Dashboard</div>} />
           <Route path="/queue" element={<div>Officer Queue</div>} />
+          <Route path="/admin/reports" element={<div>Admin Reports</div>} />
           <Route path="/admin/users" element={<div>Admin Users</div>} />
         </Routes>
       </MemoryRouter>
@@ -124,7 +125,7 @@ describe('LoginPage', () => {
       });
     });
 
-    it('calls login(token) and redirects admin to /admin/users', async () => {
+    it('calls login(token) and redirects admin to /admin/reports', async () => {
       const adminToken = makeToken({ sub: '3', role: 'admin' });
       api.post.mockResolvedValueOnce({ data: { token: adminToken, user: {} } });
 
@@ -132,7 +133,7 @@ describe('LoginPage', () => {
       await fillAndSubmit();
 
       await waitFor(() => {
-        expect(screen.getByText('Admin Users')).toBeInTheDocument();
+        expect(screen.getByText('Admin Reports')).toBeInTheDocument();
       });
     });
   });

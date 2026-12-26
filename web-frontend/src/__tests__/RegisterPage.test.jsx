@@ -170,12 +170,22 @@ describe('RegisterPage', () => {
       });
 
       renderRegisterPage();
-      await fillAndSubmit({ password: 'short' });
+      await fillAndSubmit();
 
       await waitFor(() => {
         expect(screen.getByRole('alert')).toBeInTheDocument();
         expect(screen.getByRole('alert').textContent).toMatch(/at least 8/i);
       });
+    });
+
+    it('shows an inline field error for a short password before calling the API', async () => {
+      renderRegisterPage();
+      await fillAndSubmit({ password: 'short' });
+
+      await waitFor(() => {
+        expect(screen.getByText(/at least 8 characters/i)).toBeInTheDocument();
+      });
+      expect(api.post).not.toHaveBeenCalled();
     });
 
     it('shows a generic validation message when server provides no detail', async () => {

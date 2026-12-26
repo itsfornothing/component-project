@@ -1,16 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import NotificationBell from './NotificationBell.jsx';
 import Sidebar from './Sidebar.jsx';
 import SearchWidget from './SearchWidget.jsx';
 import QuickActionsModal from './QuickActionsModal.jsx';
+import Button from './ui/Button.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { cn } from '../utils/cn.js';
 import { getRecentReports, subscribeRecentReports } from '../utils/recentReports.js';
+import { roleHome } from '../utils/roleHome.js';
 
 /**
- * Authenticated app shell with sidebar, top nav bar, search widget, notification
- * bell/drawer, and quick actions modal.
+ * Authenticated app shell with sidebar, frosted top bar, search trigger,
+ * notification drawer, and quick actions modal.
  */
 export default function AppLayout({ children }) {
   const { user, logout } = useAuth();
@@ -18,6 +20,7 @@ export default function AppLayout({ children }) {
   const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
   const [recentReports, setRecentReports] = useState(() => getRecentReports());
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const searchTriggerRef = useRef(null);
 
   const handleLogout = () => {
     logout();
@@ -25,19 +28,18 @@ export default function AppLayout({ children }) {
   };
 
   const role = user?.role;
-  const homePath = role === 'officer' ? '/queue' : role === 'admin' ? '/admin/users' : '/dashboard';
+  const homePath = roleHome(role);
 
   // Use the in-memory list already loaded by the dashboard (no extra fetch).
   useEffect(() => subscribeRecentReports(setRecentReports), []);
 
-  // Global ⌘K / Ctrl K shortcut. While the modal is open, ⌘N and ⌘M are
+  // Global ⌘K / Ctrl K shortcut. While the modal is open, other shortcuts are
   // handled inside QuickActionsModal.
   useEffect(() => {
     const handleKeyDown = (e) => {
-      const isMac = /Mac|iPhone|iPod|iPad/.test(navigator.platform);
+      const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
       const modKey = isMac ? e.metaKey : e.ctrlKey;
 
-      // ⌘K / Ctrl K - open quick actions
       if (modKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsQuickActionsOpen(true);
@@ -49,10 +51,7 @@ export default function AppLayout({ children }) {
   }, []);
 
   return (
-    <div className="min-h-screen relative">
-      {/* Fixed background gradient */}
-      <div className="fixed inset-0 -z-10 bg-gradient-radial from-blue-50 via-white to-indigo-50" />
-
+    <div className="min-h-screen bg-canvas">
       {/* Sidebar */}
       <Sidebar
         role={role}
@@ -60,34 +59,33 @@ export default function AppLayout({ children }) {
         onToggleCollapse={() => setSidebarCollapsed((value) => !value)}
       />
 
-      {/* Main content area with offset for sidebar */}
+      {/* Main content area with offset for the sidebar */}
       <div
         className={cn(
-          'pb-16 md:pb-0 transition-[padding] duration-200',
+          'pb-36 transition-[padding] duration-200 md:pb-0',
           sidebarCollapsed ? 'md:pl-16' : 'md:pl-16 lg:pl-60'
         )}
       >
-        {/* Top navigation bar */}
-        <header className="sticky top-0 z-40 backdrop-blur-glass bg-white/80 border-b border-gray-200/50 px-4 py-3 flex items-center justify-between gap-4">
-          <Link to={homePath} className="text-lg font-bold text-brand">
+        {/* Frosted top bar */}
+        <header className="glass sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 sm:px-6">
+          <Link
+            to={homePath}
+            className="text-xl font-bold tracking-tight text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+          >
             CivicLink
           </Link>
 
-          <div className="flex items-center gap-3">
-            <SearchWidget onClick={() => setIsQuickActionsOpen(true)} />
+          <div className="flex items-center gap-2">
+            <SearchWidget ref={searchTriggerRef} onClick={() => setIsQuickActionsOpen(true)} />
             <NotificationBell />
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors duration-150"
-            >
+            <Button variant="secondary" size="sm" onClick={handleLogout}>
               Log out
-            </button>
+            </Button>
           </div>
         </header>
 
         {/* Main content */}
-        <main className="p-4 md:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">{children}</main>
       </div>
 
       {/* Quick Actions Modal */}
@@ -95,6 +93,8 @@ export default function AppLayout({ children }) {
         isOpen={isQuickActionsOpen}
         onClose={() => setIsQuickActionsOpen(false)}
         recentReports={recentReports}
+        role={role}
+        returnFocusRef={searchTriggerRef}
       />
     </div>
   );

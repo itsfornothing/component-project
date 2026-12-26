@@ -1,14 +1,11 @@
 import React, { useState } from 'react';
 import { PaperAirplaneIcon } from '@heroicons/react/24/outline';
+import { cn } from '../utils/cn.js';
 
 /**
- * Primary CTA button with hover state label swap and icon animation
- * @param {string} label - Rest state text
- * @param {string} hoverLabel - Hover state text
- * @param {React.Component} icon - Icon component (defaults to PaperAirplaneIcon)
- * @param {function} onClick - Click handler
- * @param {boolean} disabled - Disabled state
- * @param {boolean} loading - Loading state
+ * Primary CTA button with a fixed-width label swap and looping paper-plane icon.
+ * The accessible name always stays the rest label; the visual label swaps on
+ * hover for pointer users.
  */
 export default function CtaButton({
   label,
@@ -18,32 +15,37 @@ export default function CtaButton({
   disabled = false,
   loading = false,
   className = '',
+  type = 'submit',
   ...props
 }) {
   const [isHovered, setIsHovered] = useState(false);
 
-  const displayLabel = isHovered && hoverLabel ? hoverLabel : label;
+  const showHover = isHovered && !disabled && !loading && Boolean(hoverLabel);
+  const displayLabel = loading ? 'Loading...' : showHover ? hoverLabel : label;
+  const reserveHover = hoverLabel || label;
 
   return (
     <button
-      type="submit"
+      type={type}
       onClick={onClick}
       disabled={disabled || loading}
+      aria-label={label}
+      aria-busy={loading || undefined}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className={`
-        inline-flex items-center justify-center gap-2 
-        px-6 py-3 rounded-lg
-        bg-brand hover:bg-brand-hover
-        text-white font-medium
-        transition-colors duration-150
-        disabled:opacity-50 disabled:cursor-not-allowed
-        ${className}
-      `}
+      className={cn(
+        'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+        className
+      )}
       {...props}
     >
-      <span>{loading ? 'Loading...' : displayLabel}</span>
-      <Icon className={`w-5 h-5 ${isHovered && !loading && !disabled ? 'cta-icon-fly' : ''}`} />
+      <span className="cta-label" data-rest={label} data-hover={reserveHover}>
+        <span className="cta-label__text">{displayLabel}</span>
+      </span>
+      <Icon
+        className={cn('h-4 w-4 shrink-0', showHover && 'cta-icon-fly')}
+        aria-hidden="true"
+      />
     </button>
   );
 }

@@ -76,84 +76,67 @@ describe('ReportDetailPage Hierarchy', () => {
     });
   });
 
-  it('renders sections in correct order: status badge first, then title/description, then timeline', async () => {
-    const { container } = renderWithAuth(<ReportDetailPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText('Test Report')).toBeInTheDocument();
-    });
-
-    // Get all sections in document order
-    const sections = container.querySelectorAll('section, h1, div');
-    const sectionTexts = Array.from(sections).map((s) => s.textContent);
-
-    // Verify status badge appears before title
-    const statusBadgeIndex = sectionTexts.findIndex((text) => text.includes('Submitted'));
-    const titleIndex = sectionTexts.findIndex((text) => text === 'Test Report');
-    expect(statusBadgeIndex).toBeGreaterThan(-1);
-    expect(titleIndex).toBeGreaterThan(-1);
-    expect(statusBadgeIndex).toBeLessThan(titleIndex);
-
-    // Verify status timeline section exists
-    expect(screen.getByText('Status Timeline')).toBeInTheDocument();
-  });
-
-  it('renders "Raw coordinates" accordion collapsed by default', async () => {
-    const { container } = renderWithAuth(<ReportDetailPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText('Test Report')).toBeInTheDocument();
-    });
-
-    // Find the Raw coordinates accordion
-    const accordions = container.querySelectorAll('details');
-    const rawCoordinatesAccordion = Array.from(accordions).find((details) =>
-      details.textContent.includes('Raw coordinates')
-    );
-
-    expect(rawCoordinatesAccordion).toBeDefined();
-    // Should not have 'open' attribute by default
-    expect(rawCoordinatesAccordion).not.toHaveAttribute('open');
-  });
-
-  it('renders "Internal IDs" accordion collapsed by default', async () => {
-    const { container } = renderWithAuth(<ReportDetailPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText('Test Report')).toBeInTheDocument();
-    });
-
-    // Find the Internal IDs accordion
-    const accordions = container.querySelectorAll('details');
-    const internalIDsAccordion = Array.from(accordions).find((details) =>
-      details.textContent.includes('Internal IDs')
-    );
-
-    expect(internalIDsAccordion).toBeDefined();
-    // Should not have 'open' attribute by default
-    expect(internalIDsAccordion).not.toHaveAttribute('open');
-  });
-
-  it('contains coordinates in Raw coordinates accordion', async () => {
+  it('renders sections in reading order: title, then status/next action, then description, then timeline', async () => {
     renderWithAuth(<ReportDetailPage />);
 
     await waitFor(() => {
       expect(screen.getByText('Test Report')).toBeInTheDocument();
     });
 
-    // The accordion title should be visible
-    expect(screen.getByText('Raw coordinates')).toBeInTheDocument();
+    const title = screen.getByRole('heading', { name: 'Test Report' });
+    const statusSection = screen.getByRole('region', { name: 'Status and next action' });
+    const description = screen.getByRole('heading', { name: 'Description' });
+    const timeline = screen.getByRole('heading', { name: 'Status timeline' });
+
+    expect(
+      title.compareDocumentPosition(statusSection) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      statusSection.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      description.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
-  it('contains IDs in Internal IDs accordion', async () => {
+  it('renders one collapsed "Technical details" accordion for coordinates and IDs', async () => {
+    const { container } = renderWithAuth(<ReportDetailPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Test Report')).toBeInTheDocument();
+    });
+
+    const accordions = Array.from(container.querySelectorAll('details'));
+    const technicalDetails = accordions.find((details) =>
+      details.textContent.includes('Technical details')
+    );
+
+    expect(technicalDetails).toBeDefined();
+    expect(technicalDetails).not.toHaveAttribute('open');
+
+    // The separate raw-coordinate and internal-ID accordions were combined.
+    expect(accordions.some((details) => details.textContent.includes('Raw coordinates'))).toBe(
+      false
+    );
+    expect(accordions.some((details) => details.textContent.includes('Internal IDs'))).toBe(false);
+    expect(screen.getByText('Technical details')).toBeInTheDocument();
+  });
+
+  it('keeps coordinates and internal IDs inside Technical details', async () => {
     renderWithAuth(<ReportDetailPage />);
 
     await waitFor(() => {
       expect(screen.getByText('Test Report')).toBeInTheDocument();
     });
 
-    // The accordion title should be visible
-    expect(screen.getByText('Internal IDs')).toBeInTheDocument();
+    const technicalDetails = screen.getByText('Technical details').closest('details');
+    expect(technicalDetails).toBeInTheDocument();
+    expect(technicalDetails.textContent).toContain('51.505');
+    expect(technicalDetails.textContent).toContain('-0.09');
+    expect(technicalDetails.textContent).toContain('test-report-id');
+    expect(technicalDetails.textContent).toContain('citizen-123');
+    expect(technicalDetails.textContent).toContain('dept-123');
+    expect(technicalDetails.textContent).toContain('officer-123');
   });
 
   it('shows Update Status form for officer role', async () => {
@@ -192,14 +175,35 @@ describe('ReportDetailPage Hierarchy', () => {
     expect(assignLink.closest('a')).toHaveAttribute('href', '/admin/assign/test-report-id');
   });
 
-  it('renders the status/action side panel with the glass surface class', async () => {
+  it('renders the status/action side panel as a solid surface, not glass', async () => {
     const { container } = renderWithAuth(<ReportDetailPage />);
     await waitFor(() => {
       expect(screen.getByText('Test Report')).toBeInTheDocument();
     });
-    const sidePanel = container.querySelector('aside.glass');
+    const sidePanel = screen.getByRole('region', { name: 'Status and next action' });
     expect(sidePanel).toBeInTheDocument();
-    expect(sidePanel).toHaveClass('rounded-2xl', 'shadow-panel');
+    expect(sidePanel).toHaveClass('rounded-card', 'bg-surface');
+    expect(sidePanel).not.toHaveClass('glass');
+    expect(container.querySelector('.glass')).not.toBeInTheDocument();
+  });
+
+  it('links not-found reports back to the role home for officers and admins', async () => {
+    api.get.mockRejectedValue({ response: { status: 404 } });
+
+    const { unmount } = renderWithAuth(<ReportDetailPage />, 'officer');
+    expect(await screen.findByText(/report not found or not accessible/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to my queue' })).toHaveAttribute(
+      'href',
+      '/queue'
+    );
+    unmount();
+
+    renderWithAuth(<ReportDetailPage />, 'admin');
+    expect(await screen.findByText(/report not found or not accessible/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to all reports' })).toHaveAttribute(
+      'href',
+      '/admin/reports'
+    );
   });
 
   it('renders StatusBadge component instead of inline badge', async () => {
