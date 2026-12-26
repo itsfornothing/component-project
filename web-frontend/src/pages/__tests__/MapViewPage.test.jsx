@@ -21,7 +21,11 @@ vi.mock('leaflet', () => ({
 vi.mock('../../leaflet-setup.js', () => ({}));
 
 vi.mock('react-leaflet', () => ({
-  MapContainer: ({ children }) => <div data-testid="map-container">{children}</div>,
+  MapContainer: ({ children, center, zoom }) => (
+    <div data-testid="map-container" data-center={center?.join(',')} data-zoom={zoom}>
+      {children}
+    </div>
+  ),
   TileLayer: () => null,
   Marker: ({ position, icon, children }) => (
     <div
@@ -59,6 +63,17 @@ describe('MapViewPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.get.mockResolvedValue({ data: { markers } });
+  });
+
+  it('opens the map on the Ethiopia service area (Addis Ababa)', async () => {
+    render(
+      <MemoryRouter>
+        <MapViewPage />
+      </MemoryRouter>
+    );
+    const map = await screen.findByTestId('map-container');
+    expect(map).toHaveAttribute('data-center', '9.03,38.74');
+    expect(map).toHaveAttribute('data-zoom', '6');
   });
 
   it('loads markers and renders a status-specific CSS class per marker', async () => {

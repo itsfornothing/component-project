@@ -200,9 +200,11 @@ CivicLink uses environment variables for all configuration. The `.env.example` f
 
 | Variable               | Purpose                                                                    | Default                               |
 | ---------------------- | -------------------------------------------------------------------------- | ------------------------------------- |
-| `SERVICE_AREA_BBOX`    | Bounding box for valid coordinates (format: `minLng,minLat,maxLng,maxLat`) | `-180,-90,180,90` (whole world)       |
+| `SERVICE_AREA_BBOX`    | Bounding box for valid coordinates (format: `minLng,minLat,maxLng,maxLat`) | `32.9,3.4,48.0,15.0` (Ethiopia)       |
 | `NOMINATIM_BASE_URL`   | Base URL for the Nominatim reverse-geocoding API                           | `https://nominatim.openstreetmap.org` |
 | `NOMINATIM_USER_AGENT` | User-Agent header sent to Nominatim (required by usage policy)             | `CivicLink/1.0`                       |
+
+> **Note:** The default service area is **Ethiopia**, and the New Report and Map pages open centred on Addis Ababa. To change the area, edit `SERVICE_AREA_BBOX` in `.env` (`minLng,minLat,maxLng,maxLat`) and restart `geo-service`. Existing checkouts with an older `.env` must update that line manually.
 
 ### Frontend (Build-Time)
 

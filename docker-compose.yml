@@ -135,7 +135,7 @@ services:
       GEO_PORT: 3003
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
       AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
-      SERVICE_AREA_BBOX: ${SERVICE_AREA_BBOX:--180,-90,180,90}
+      SERVICE_AREA_BBOX: ${SERVICE_AREA_BBOX:-32.9,3.4,48.0,15.0}
       NOMINATIM_BASE_URL: ${NOMINATIM_BASE_URL:-https://nominatim.openstreetmap.org}
       NOMINATIM_USER_AGENT: ${NOMINATIM_USER_AGENT:-CivicLink/1.0 (course project)}
     ports:

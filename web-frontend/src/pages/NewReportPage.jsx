@@ -11,10 +11,8 @@ import Input from '../components/ui/Input.jsx';
 import Select from '../components/ui/Select.jsx';
 import Textarea from '../components/ui/Textarea.jsx';
 import ErrorState from '../components/ui/ErrorState.jsx';
+import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, SERVICE_AREA_NAME } from '../utils/serviceArea.js';
 import '../leaflet-setup.js';
-
-const DEFAULT_CENTER = [51.505, -0.09];
-const DEFAULT_ZOOM = 5;
 
 /**
  * Rendered inside MapContainer. Calls useMapEvents directly so the mock
@@ -35,7 +33,7 @@ export default function NewReportPage() {
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [categoryId, setCategoryId] = useState('');
+  const [category, setCategory] = useState('');
   const [categories, setCategories] = useState([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState(null);
@@ -114,7 +112,7 @@ export default function NewReportPage() {
     const formData = new FormData();
     formData.append('title', title);
     formData.append('description', description);
-    formData.append('category', categoryId);
+    formData.append('category', category);
     formData.append('latitude', String(lat));
     formData.append('longitude', String(lng));
     if (photo) {
@@ -130,12 +128,15 @@ export default function NewReportPage() {
       navigate(reportId ? `/reports/${reportId}` : '/dashboard');
     } catch (err) {
       const status = err?.response?.status;
-      if (status === 422) {
-        setError('Invalid location. Please choose a point within the service area.');
+      const code = err?.response?.data?.error?.code;
+      if (status === 422 && code === 'INVALID_COORDINATES') {
+        setError(
+          `Invalid location. Please choose a point within the service area (${SERVICE_AREA_NAME}).`
+        );
       } else if (status === 503) {
         setError('Service unavailable. Please try again later.');
       } else {
-        setError('Something went wrong. Please try again.');
+        setError(apiErrorMessage(err, 'Something went wrong. Please try again.'));
       }
     } finally {
       setSubmitting(false);
@@ -182,8 +183,8 @@ export default function NewReportPage() {
           <Select
             id="category"
             label="Category"
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
             required
             disabled={categoriesLoading || Boolean(categoriesError)}
           >
@@ -195,7 +196,7 @@ export default function NewReportPage() {
                   : 'Select a category…'}
             </option>
             {categories.map((cat) => (
-              <option key={cat.id} value={cat.id}>
+              <option key={cat.id} value={cat.name}>
                 {cat.name}
               </option>
             ))}
@@ -204,12 +205,14 @@ export default function NewReportPage() {
           <div className="flex flex-col gap-2">
             <p className="m-0 text-sm font-medium text-ink">
               Location{' '}
-              <span className="font-normal text-ink-secondary">(click the map to set)</span>
+              <span className="font-normal text-ink-secondary">
+                (click the map to set a point in {SERVICE_AREA_NAME})
+              </span>
             </p>
             <div className="h-[350px] overflow-hidden rounded-card border border-line">
               <MapContainer
-                center={DEFAULT_CENTER}
-                zoom={DEFAULT_ZOOM}
+                center={DEFAULT_MAP_CENTER}
+                zoom={DEFAULT_MAP_ZOOM}
                 className="h-full w-full"
               >
                 <TileLayer

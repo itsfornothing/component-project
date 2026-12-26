@@ -11,10 +11,8 @@ import PageHeader from '../components/ui/PageHeader.jsx';
 import Card from '../components/ui/Card.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
 import ErrorState from '../components/ui/ErrorState.jsx';
+import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from '../utils/serviceArea.js';
 import '../leaflet-setup.js';
-
-const DEFAULT_CENTER = [51.505, -0.09];
-const DEFAULT_ZOOM = 6;
 
 export const MARKER_STATUS_CLASS = {
   Submitted: 'marker-status-submitted',
@@ -146,8 +144,8 @@ export default function MapViewPage() {
         </Card>
 
         <MapContainer
-          center={DEFAULT_CENTER}
-          zoom={DEFAULT_ZOOM}
+          center={DEFAULT_MAP_CENTER}
+          zoom={DEFAULT_MAP_ZOOM}
           className="h-[calc(100vh-320px)] min-h-[420px] w-full"
         >
           <TileLayer

@@ -19,7 +19,11 @@ import NewReportPage from '../NewReportPage.jsx';
 let _clickHandler = null;
 
 vi.mock('react-leaflet', () => ({
-  MapContainer: ({ children }) => <div data-testid="map-container">{children}</div>,
+  MapContainer: ({ children, center, zoom }) => (
+    <div data-testid="map-container" data-center={center?.join(',')} data-zoom={zoom}>
+      {children}
+    </div>
+  ),
   TileLayer: () => null,
   Marker: ({ position }) => (
     <div data-testid="map-marker" data-lat={position[0]} data-lng={position[1]} />
@@ -140,6 +144,13 @@ describe('NewReportPage', () => {
       await waitFor(() => {
         expect(screen.getByTestId('map-container')).toBeInTheDocument();
       });
+    });
+
+    it('opens the map on the Ethiopia service area (Addis Ababa)', async () => {
+      renderPage();
+      const map = await screen.findByTestId('map-container');
+      expect(map).toHaveAttribute('data-center', '9.03,38.74');
+      expect(map).toHaveAttribute('data-zoom', '6');
     });
 
     it('shows a marker after a map click', async () => {
@@ -272,7 +283,7 @@ describe('NewReportPage', () => {
 
       await user.type(screen.getByLabelText(/title/i), 'Test Report');
       await user.type(screen.getByLabelText(/description/i), 'Some description text');
-      await user.selectOptions(screen.getByLabelText(/category/i), '1');
+      await user.selectOptions(screen.getByLabelText(/category/i), 'Road Damage');
     }
 
     it('posts to /api/reports as multipart/form-data with correct field names', async () => {
@@ -290,7 +301,7 @@ describe('NewReportPage', () => {
         expect(body).toBeInstanceOf(FormData);
         expect(body.get('title')).toBe('Test Report');
         expect(body.get('description')).toBe('Some description text');
-        expect(body.get('category')).toBe('1');
+        expect(body.get('category')).toBe('Road Damage');
         expect(body.get('latitude')).toBe('51.5');
         expect(body.get('longitude')).toBe('-0.1');
         expect(config?.headers?.['Content-Type']).toBe('multipart/form-data');
@@ -337,7 +348,7 @@ describe('NewReportPage', () => {
 
       await user.type(screen.getByLabelText(/title/i), 'No Location Report');
       await user.type(screen.getByLabelText(/description/i), 'No location');
-      await user.selectOptions(screen.getByLabelText(/category/i), '1');
+      await user.selectOptions(screen.getByLabelText(/category/i), 'Road Damage');
       await user.click(screen.getByRole('button', { name: /submit report/i }));
 
       await waitFor(() => {
@@ -359,12 +370,17 @@ describe('NewReportPage', () => {
       act(() => vi.advanceTimersByTime(500));
       await user.type(screen.getByLabelText(/title/i), 'Title');
       await user.type(screen.getByLabelText(/description/i), 'Desc');
-      await user.selectOptions(screen.getByLabelText(/category/i), '1');
+      await user.selectOptions(screen.getByLabelText(/category/i), 'Road Damage');
       await user.click(screen.getByRole('button', { name: /submit report/i }));
     }
 
     it('shows 422 error message for invalid location', async () => {
-      api.post.mockRejectedValueOnce({ response: { status: 422 } });
+      api.post.mockRejectedValueOnce({
+        response: {
+          status: 422,
+          data: { error: { code: 'INVALID_COORDINATES', message: 'outside service area' } },
+        },
+      });
 
       renderPage();
       await submitWithLocation();
@@ -372,7 +388,25 @@ describe('NewReportPage', () => {
       await waitFor(() => {
         expect(screen.getByRole('alert')).toBeInTheDocument();
         expect(screen.getByRole('alert').textContent).toMatch(/invalid location/i);
-        expect(screen.getByRole('alert').textContent).toMatch(/service area/i);
+        expect(screen.getByRole('alert').textContent).toMatch(/service area \(Ethiopia\)/i);
+      });
+    });
+
+    it('shows the backend message for non-location 422 errors', async () => {
+      api.post.mockRejectedValueOnce({
+        response: {
+          status: 422,
+          data: { error: { code: 'INVALID_CATEGORY', message: 'Unknown category' } },
+        },
+      });
+
+      renderPage();
+      await submitWithLocation();
+
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toBeInTheDocument();
+        expect(screen.getByRole('alert').textContent).toMatch(/unknown category/i);
+        expect(screen.getByRole('alert').textContent).not.toMatch(/invalid location/i);
       });
     });
 
