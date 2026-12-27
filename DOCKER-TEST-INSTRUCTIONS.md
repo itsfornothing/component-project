@@ -78,7 +78,7 @@ docker compose exec postgres psql -U auth_svc -d issue_db
 
 **Check RabbitMQ Web UI:**
 - Open: http://localhost:15672
-- Login: civiclink / changeme
+- Login: civiclink / 123456
 - Go to "Queues" tab
 - Verify 20 queues exist (15 consumer + 5 DLQ)
 

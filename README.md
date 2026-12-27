@@ -164,9 +164,9 @@ CivicLink uses environment variables for all configuration. The `.env.example` f
 
 | Variable        | Purpose                                               | Default                                   |
 | --------------- | ----------------------------------------------------- | ----------------------------------------- |
-| `RABBITMQ_URL`  | AMQP connection string for event publishing/consuming | `amqp://civiclink:changeme@rabbitmq:5672` |
+| `RABBITMQ_URL`  | AMQP connection string for event publishing/consuming | `amqp://civiclink:123456@rabbitmq:5672` |
 | `RABBITMQ_USER` | RabbitMQ admin username                               | `civiclink`                               |
-| `RABBITMQ_PASS` | RabbitMQ admin password                               | `changeme`                                |
+| `RABBITMQ_PASS` | RabbitMQ admin password                               | `123456`                                  |
 
 ### Authentication / JWT
 

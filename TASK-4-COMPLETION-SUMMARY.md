@@ -122,7 +122,7 @@ Should be refused with "permission denied" error.
 
 ### ✓ 5. RabbitMQ Topology
 ```bash
-curl -u civiclink:changeme http://localhost:15672/api/queues | jq '.[] | .name'
+curl -u civiclink:123456 http://localhost:15672/api/queues | jq '.[] | .name'
 ```
 Should list 15 consumer queues and 5 DLQs (20 total).
 
@@ -192,7 +192,7 @@ docker compose ps
 
 5. **Check RabbitMQ queues:**
    - Open browser: http://localhost:15672
-   - Login: civiclink / changeme
+   - Login: civiclink / 123456
    - Navigate to "Queues" tab
    - Should see 15 consumer queues + 5 DLQs = 20 total
 

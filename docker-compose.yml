@@ -29,7 +29,7 @@ services:
     container_name: civiclink-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-civiclink}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-changeme}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-123456}
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
       - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
@@ -68,7 +68,7 @@ services:
       SERVICE_NAME: auth-service
       AUTH_DATABASE_URL: postgresql://auth_svc:${AUTH_DB_PASSWORD:-changeme}@postgres:5432/auth_db
       AUTH_PORT: 3001
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-123456}@rabbitmq:5672
       JWT_PRIVATE_KEY_PATH: /app/keys/jwt-private.pem
       JWT_PUBLIC_KEY_PATH: /app/keys/jwt-public.pem
       AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
@@ -101,7 +101,7 @@ services:
       SERVICE_NAME: issue-service
       ISSUE_DATABASE_URL: postgresql://issue_svc:${ISSUE_DB_PASSWORD:-changeme}@postgres:5432/issue_db
       ISSUE_PORT: 3002
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-123456}@rabbitmq:5672
       GEO_SERVICE_URL: http://geo-service:3003
       AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
@@ -133,7 +133,7 @@ services:
       SERVICE_NAME: geo-service
       GEO_DATABASE_URL: postgresql://geo_svc:${GEO_DB_PASSWORD:-changeme}@postgres:5432/geo_db
       GEO_PORT: 3003
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-123456}@rabbitmq:5672
       AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
       SERVICE_AREA_BBOX: ${SERVICE_AREA_BBOX:-32.9,3.4,48.0,15.0}
       NOMINATIM_BASE_URL: ${NOMINATIM_BASE_URL:-https://nominatim.openstreetmap.org}
@@ -163,7 +163,7 @@ services:
       SERVICE_NAME: workflow-service
       WORKFLOW_DATABASE_URL: postgresql://workflow_svc:${WORKFLOW_DB_PASSWORD:-changeme}@postgres:5432/workflow_db
       WORKFLOW_PORT: 3004
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-123456}@rabbitmq:5672
       AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
       ISSUE_SERVICE_URL: http://issue-service:3002
     ports:
@@ -191,7 +191,7 @@ services:
       SERVICE_NAME: notification-service
       NOTIFICATION_DATABASE_URL: postgresql://notif_svc:${NOTIF_DB_PASSWORD:-changeme}@postgres:5432/notification_db
       NOTIFICATION_PORT: 3005
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-123456}@rabbitmq:5672
       AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
@@ -223,7 +223,7 @@ services:
       SERVICE_NAME: analytics-service
       ANALYTICS_DATABASE_URL: postgresql://analytics_svc:${ANALYTICS_DB_PASSWORD:-changeme}@postgres:5432/analytics_db
       ANALYTICS_PORT: 3006
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-changeme}@rabbitmq:5672
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-civiclink}:${RABBITMQ_PASS:-123456}@rabbitmq:5672
       AUTH_JWKS_URL: http://auth-service:3001/.well-known/jwks.json
     ports:
       - '3006:3006'

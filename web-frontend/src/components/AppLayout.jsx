@@ -70,8 +70,9 @@ export default function AppLayout({ children }) {
         <header className="glass sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 sm:px-6">
           <Link
             to={homePath}
-            className="text-xl font-bold tracking-tight text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+            className="flex items-center gap-2 text-xl font-bold tracking-tight text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
+            <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 shrink-0" />
             CivicLink
           </Link>
 

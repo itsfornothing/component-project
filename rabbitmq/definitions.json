@@ -4,7 +4,7 @@
   "users": [
     {
       "name": "civiclink",
-      "password_hash": "KYKHyZomHF8wA6+IDa1vwrAPb3OjFSFjWrcVPbSJ3Pnmz2VF",
+      "password_hash": "tKKWxvckwKy6xyO5ak8O9cMRM4h4oaf11DoKCLImlARaXeZe",
       "hashing_algorithm": "rabbit_password_hashing_sha256",
       "tags": ["administrator"]
     }

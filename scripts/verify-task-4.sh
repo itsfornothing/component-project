@@ -77,7 +77,7 @@ echo "5. Checking RabbitMQ queues via management API..."
 # Wait a moment for RabbitMQ to fully initialize
 sleep 2
 
-QUEUES_JSON=$(curl -s -u civiclink:changeme http://localhost:15672/api/queues)
+QUEUES_JSON=$(curl -s -u civiclink:123456 http://localhost:15672/api/queues)
 
 CONSUMER_QUEUES=$(echo "$QUEUES_JSON" | jq '[.[] | select(.name | endswith(".dlq") | not)] | length')
 DLQ_QUEUES=$(echo "$QUEUES_JSON" | jq '[.[] | select(.name | endswith(".dlq"))] | length')

@@ -69,7 +69,10 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-8 sm:px-6 lg:px-8">
       <div className="grid w-full max-w-4xl items-center gap-8 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="hidden lg:block">
-          <p className="m-0 text-xl font-bold tracking-tight text-brand">CivicLink</p>
+          <p className="m-0 flex items-center gap-2 text-xl font-bold tracking-tight text-brand">
+            <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9" />
+            CivicLink
+          </p>
           <h2 className="mb-3 mt-6 text-2xl font-bold tracking-tight text-ink">
             Your city service desk
           </h2>
@@ -80,7 +83,10 @@ export default function LoginPage() {
         </div>
 
         <Card className="w-full p-6 sm:p-8">
-          <p className="m-0 text-xl font-bold tracking-tight text-brand lg:hidden">CivicLink</p>
+          <p className="m-0 flex items-center gap-2 text-xl font-bold tracking-tight text-brand lg:hidden">
+            <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9" />
+            CivicLink
+          </p>
           <h1 className="mb-2 mt-4 text-2xl font-bold tracking-tight text-ink lg:mt-0">
             Sign in to CivicLink
           </h1>
