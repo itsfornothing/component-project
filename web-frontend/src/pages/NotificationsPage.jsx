@@ -97,18 +97,13 @@ export default function NotificationsPage() {
                   <strong className="text-sm font-semibold text-ink">{notification.title}</strong>
                   {!notification.is_read && (
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand">
-                      <span
-                        className="h-2 w-2 rounded-full bg-attention"
-                        aria-hidden="true"
-                      />
+                      <span className="h-2 w-2 rounded-full bg-attention" aria-hidden="true" />
                       Unread
                     </span>
                   )}
                 </span>
                 {notification.body && (
-                  <span className="mt-1 block text-sm text-ink-secondary">
-                    {notification.body}
-                  </span>
+                  <span className="mt-1 block text-sm text-ink-secondary">{notification.body}</span>
                 )}
                 {notification.created_at && (
                   <span className="mt-2 block text-xs text-ink-secondary">
@@ -122,7 +117,10 @@ export default function NotificationsPage() {
       ) : null}
 
       {!loading && !error && notifications.length > 0 && (
-        <nav aria-label="Notification pages" className="mt-6 flex items-center justify-center gap-3">
+        <nav
+          aria-label="Notification pages"
+          className="mt-6 flex items-center justify-center gap-3"
+        >
           <Button
             variant="secondary"
             size="sm"

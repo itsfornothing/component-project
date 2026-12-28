@@ -10,7 +10,8 @@ const variantClasses = {
   primary: 'bg-brand text-white hover:bg-brand-hover',
   secondary: 'border border-line bg-surface text-ink hover:bg-canvas',
   ghost: 'text-ink-secondary hover:bg-canvas hover:text-ink',
-  danger: 'border border-status-Rejected-bg bg-surface text-status-Rejected-text hover:bg-status-Rejected-bg',
+  danger:
+    'border border-status-Rejected-bg bg-surface text-status-Rejected-text hover:bg-status-Rejected-bg',
 };
 
 const sizeClasses = {

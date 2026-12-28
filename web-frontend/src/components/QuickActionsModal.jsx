@@ -210,10 +210,10 @@ export default function QuickActionsModal({
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex((prev) => (activeIndex + 1 + allItems.length) % allItems.length);
+      setSelectedIndex((_prev) => (activeIndex + 1 + allItems.length) % allItems.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex((prev) => (activeIndex - 1 + allItems.length) % allItems.length);
+      setSelectedIndex((_prev) => (activeIndex - 1 + allItems.length) % allItems.length);
     } else if (e.key === 'Enter') {
       const item = allItems[activeIndex];
       if (!item) return;
@@ -243,7 +243,10 @@ export default function QuickActionsModal({
       >
         <div className="border-b border-line p-3">
           <div className="flex items-center gap-2 rounded-control bg-surface px-3">
-            <MagnifyingGlassIcon className="h-5 w-5 shrink-0 text-ink-secondary" aria-hidden="true" />
+            <MagnifyingGlassIcon
+              className="h-5 w-5 shrink-0 text-ink-secondary"
+              aria-hidden="true"
+            />
             <input
               ref={inputRef}
               type="text"
@@ -270,9 +273,7 @@ export default function QuickActionsModal({
                   }}
                   className={cn(
                     'flex w-full items-center gap-3 rounded-control px-3 py-2 text-left transition-colors duration-150',
-                    activeIndex === idx
-                      ? 'bg-brand-light text-brand'
-                      : 'text-ink hover:bg-canvas'
+                    activeIndex === idx ? 'bg-brand-light text-brand' : 'text-ink hover:bg-canvas'
                   )}
                 >
                   <DocumentTextIcon className="h-5 w-5 shrink-0" aria-hidden="true" />

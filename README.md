@@ -1,315 +1,261 @@
 # CivicLink
 
-**A microservice-based citizen issue reporting and public service management system**
+**Citizen issue reporting and public service management platform**
 
-CivicLink enables citizens to report local problems (damaged roads, water interruptions, uncollected waste, broken streetlights, blocked drainage) with descriptions, categories, photos, and map locations. Administrators assign reports to departments and officers. Officers progress and resolve reports. All parties receive real-time in-app and email notifications throughout the report lifecycle.
+CivicLink lets residents report local problems — such as damaged roads, water interruptions, uncollected waste, broken streetlights, or blocked drainage — with a description, category, map location, and optional photo. Administrators assign reports to departments and officers, officers work them through to resolution, and everyone receives in-app and email updates along the way.
 
-The system demonstrates component-based architecture with eleven independently containerised components: six custom Node.js microservices, a React frontend, an Nginx API gateway, and three infrastructure services (PostgreSQL with PostGIS, RabbitMQ, and Mailpit).
+The project is built as **six microservices** behind an Nginx API gateway, with a React frontend and supporting infrastructure, all wired together with Docker Compose.
 
 ---
 
-## Quick Start
+## Components & Tech Stack
+
+| Layer                 | Component                                                                                              | Purpose                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| **Web frontend**      | React 18, Vite 5, React Router 6, Tailwind CSS 3, Heroicons, Public Sans, Recharts, Axios              | Role-based UI for citizens, officers, and admins                                     |
+| **Maps & geodata**    | Leaflet, react-leaflet, OpenStreetMap tiles, Nominatim reverse geocoding                               | Pick and display report locations; resolve coordinates to street addresses           |
+| **API gateway**       | Nginx (`nginx:alpine`)                                                                                 | Single HTTP entry point on port 8080; routes `/api/*` and Swagger docs, handles CORS |
+| **Microservices**     | Node.js 20, Express, Zod validation, Pino logging, Swagger UI, PostgreSQL (`pg`), RabbitMQ (`amqplib`) | Six independently deployable backend services (see below)                            |
+| **Shared packages**   | `@civic-link/service-kit`, `@civic-link/event-contracts`, `@civic-link/auth-middleware`                | Common logging/errors/health checks, messaging contracts/outbox, JWT auth middleware |
+| **Database**          | PostgreSQL 16 + PostGIS 3.4                                                                            | One database and role per service; PostGIS extension for spatial queries in `geo_db` |
+| **Message broker**    | RabbitMQ 3 (management image)                                                                          | Durable topic exchange `civiclink.events` for asynchronous service-to-service events |
+| **Email (local dev)** | Mailpit                                                                                                | Captures outbound notification emails; inspect them in a web inbox                   |
+| **Photo storage**     | Cloudinary (optional)                                                                                  | Stores uploaded report photos after `multer` + `sharp` process them                  |
+| **Testing**           | Vitest + React Testing Library (frontend), Jest + Supertest (services), Testcontainers, Jest E2E       | Unit, API, integration, and end-to-end tests                                         |
+
+---
+
+## Microservices
+
+| Service                  | Port | Responsibility                                                                                                  | Database           | API prefix / docs                                   |
+| ------------------------ | ---- | --------------------------------------------------------------------------------------------------------------- | ------------------ | --------------------------------------------------- |
+| **auth-service**         | 3001 | Register/login, RSA-signed JWTs and JWKS endpoint, admin user management (create/update officers), seeded admin | `auth_db`          | `/api/auth`, `/api/users`, `/.well-known/jwks.json` |
+| **issue-service**        | 3002 | Report CRUD, categories, multipart photo upload and processing, calls geo-service to validate and geocode       | `issue_db`         | `/api/reports`, `/api/categories`                   |
+| **geo-service**          | 3003 | Validates coordinates against `SERVICE_AREA_BBOX`, reverse geocodes via Nominatim, serves PostGIS map markers   | `geo_db` (PostGIS) | `/api/geo`                                          |
+| **workflow-service**     | 3004 | Departments, report assignment to department/officer, status state machine, officer queue, status history       | `workflow_db`      | `/api/departments`, `/api/workflow`                 |
+| **notification-service** | 3005 | Event-driven in-app notifications, unread counts, mark-as-read, email notifications via SMTP                    | `notification_db`  | `/api/notifications`                                |
+| **analytics-service**    | 3006 | Event-fed reporting read model, summary and report statistics, PDF and XLSX export                              | `analytics_db`     | `/api/analytics`                                    |
+
+Each service also exposes `GET /health` and interactive OpenAPI docs at `/docs` (proxied through the gateway).
+
+### Shared Packages (`libs/`)
+
+- **`service-kit`** — shared Express middleware helpers, Pino structured JSON logger, correlation IDs, error handling, health router, migrations runner, and HTTP client with timeout/retry helpers.
+- **`event-contracts`** — RabbitMQ topology (`civiclink.events` exchange, queues, DLQs), AJV event schemas, transactional outbox relay, and idempotent consumer support (`processed_events`).
+- **`auth-middleware`** — verifies JWTs from the auth-service JWKS endpoint and enforces role-based access (`requireAuth(['admin'])`, etc.).
+
+### Event-Driven Communication
+
+Services communicate synchronously for request/response calls (for example, issue-service calls geo-service) and asynchronously through RabbitMQ for side effects. Events are written to a transactional **outbox** table in the same database transaction as the business change, then relayed to RabbitMQ. Consumers are idempotent and use dead-letter queues for failures.
+
+Events include: `user.registered`, `user.updated`, `report.submitted`, `report.assigned`, and `report.status_changed`.
+
+---
+
+## Architecture
+
+```text
+Browser
+  │
+  ▼
+web-frontend :3000 ──► api-gateway :8080
+                              │
+        ┌──────────┬──────────┼──────────┬──────────────┬───────────┐
+        ▼          ▼          ▼          ▼              ▼           ▼
+      auth       issue       geo      workflow     notification  analytics
+      :3001      :3002      :3003       :3004          :3005       :3006
+        │          │          │           │              │           │
+        └──────────┴──────────┴─────┬─────┴──────────────┴───────────┘
+                                     ▼
+                    PostgreSQL + PostGIS :5432
+                    (6 isolated databases, one role each)
+                                     ▲
+                                     │ outbox / consumers
+                                     ▼
+                    RabbitMQ :5672 (civiclink.events)
+                                     │
+                                     ▼
+                    Mailpit :1025 (SMTP) / :8025 (UI)
+```
+
+**Report lifecycle:** `Submitted → Assigned → InProgress → Resolved` or `Rejected` (resolving or rejecting requires a note). The workflow-service owns assignments and status history; issue-service and geo-service update their local read models from events; notification-service sends in-app and email updates; analytics-service maintains the event-fed facts table.
+
+Detailed documentation is in:
+
+- `docs/DECISIONS.md` — architectural decisions and rationale
+- `docs/REUSE.md` — reused components and integration details
+- `docs/diagrams/` — component, deployment, and sequence diagrams
+- `docs/SERVICE-STANDARDS-VERIFICATION.md` — health, docs, logging, and OpenAPI standards
+
+---
+
+## Project Structure
+
+```text
+component-proj/
+├── web-frontend/             # React + Vite SPA (Tailwind, Leaflet, Recharts)
+├── gateway/                  # Nginx API gateway configuration
+├── services/
+│   ├── auth-service/         # Auth, users, JWT/JWKS
+│   ├── issue-service/        # Reports, categories, photos
+│   ├── geo-service/          # Coordinate validation, map data, geocoding
+│   ├── workflow-service/     # Departments, assignments, statuses
+│   ├── notification-service/ # In-app + email notifications
+│   └── analytics-service/    # Reporting read model + PDF/XLSX export
+├── libs/                     # Shared packages (service-kit, event-contracts, auth-middleware)
+├── db-init/                  # PostgreSQL roles, databases, PostGIS setup
+├── rabbitmq/                 # Broker config and queue/exchange definitions
+├── tests/                    # Integration (Testcontainers) and E2E tests
+├── scripts/                  # Standards verification, load seeding/checks
+├── docs/                     # Architecture docs and diagrams
+├── docker-compose.yml        # Full local stack
+└── .env.example              # Environment template
+```
+
+---
+
+## Run Locally
 
 ### Prerequisites
 
-- **Docker Desktop** (with Compose v2) — [Download](https://docs.docker.com/get-docker/)
-- **Node.js 20** — [Download](https://nodejs.org/) (required only for running tests locally)
+- **Docker Desktop** (Compose v2) installed and running in Linux containers mode
+- **Git**
+- **Node.js 20** — only needed for running tests or local tooling, not for running the app
+- Free ports: `3000`, `8080`, `8025`, `15672`, `5672`, `1025`, `3001–3006`
+- Internet access on the first build to pull Docker images/packages
 
-### From a Fresh Clone
+### Quick Start
 
 ```bash
-# 1. Clone the repository
-git clone <repository-url>
-cd component-proj
-
-# 2. Copy the example environment file (default passwords work for local dev)
+git clone https://github.com/itsfornothing/component-project.git
+cd component-project
 cp .env.example .env
-
-# 3. Build and start the full stack
-docker compose up --build
+docker compose up -d --build
+docker compose ps
 ```
 
-**Wait for all services to report healthy** (typically 60-90 seconds). The system is ready when you see:
+On Windows PowerShell, copy the env file with:
 
+```powershell
+Copy-Item .env.example .env
 ```
-civiclink-auth-service           | {"service":"auth-service","msg":"Listening on port 3001"}
-civiclink-issue-service          | {"service":"issue-service","msg":"Listening on port 3002"}
-civiclink-geo-service            | {"service":"geo-service","msg":"Listening on port 3003"}
-civiclink-workflow-service       | {"service":"workflow-service","msg":"Listening on port 3004"}
-civiclink-notification-service   | {"service":"notification-service","msg":"Listening on port 3005"}
-civiclink-analytics-service      | {"service":"analytics-service","msg":"Listening on port 3006"}
-```
+
+Wait until all **11 containers** show `healthy` (the first build may take a few minutes). Then open **http://localhost:3000**.
+
+`docker compose down` stops the stack while keeping data; `docker compose down -v` stops it and wipes the database, broker, and JWT key volumes for a clean reset.
 
 ### Access Points
 
-| Service         | URL                    | Purpose                           |
-| --------------- | ---------------------- | --------------------------------- |
-| **Web UI**      | http://localhost:3000  | Main application interface        |
-| **API Gateway** | http://localhost:8080  | REST API entry point              |
-| **Mailpit UI**  | http://localhost:8025  | View captured outbound emails     |
-| **RabbitMQ UI** | http://localhost:15672 | Message broker management console |
+| Service            | URL                            | Notes                                                                            |
+| ------------------ | ------------------------------ | -------------------------------------------------------------------------------- |
+| **Web UI**         | http://localhost:3000          | Main application                                                                 |
+| **API Gateway**    | http://localhost:8080          | REST API entry point; `GET /healthz` for health                                  |
+| **Swagger docs**   | http://localhost:8080/docs/... | Per-service docs (paths below)                                                   |
+| **Mailpit**        | http://localhost:8025          | View captured emails                                                             |
+| **RabbitMQ UI**    | http://localhost:15672         | Login with `civiclink` / `123456` (or `RABBITMQ_USER`/`RABBITMQ_PASS` in `.env`) |
+| **Service health** | http://localhost:3001/health   | Direct service health endpoints (ports 3001–3006)                                |
 
----
+Swagger UI paths: `/docs/auth/`, `/docs/issues/`, `/docs/geo/`, `/docs/workflow/`, `/docs/notifications/`, `/docs/analytics/`.
 
-## Demo Credentials
+### Demo Credentials & Walkthrough
 
-**Login credentials for the pre-seeded administrator account:** `admin@civiclink.local / Admin1234!`
+An administrator account is seeded automatically on first startup:
 
 | Role  | Email                   | Password     |
 | ----- | ----------------------- | ------------ |
 | Admin | `admin@civiclink.local` | `Admin1234!` |
 
-The admin account is automatically seeded on first startup. Use it to:
+- **Citizen:** open `/register`, create an account, submit a report from the map (the default service area is **Ethiopia**, centred on Addis Ababa), then track it under **My reports** and view updates under **Notifications**.
+- **Admin:** log in to see **All reports**. Use **Assign** to route a report to a department and/or officer; create officer accounts in **Users**; manage **Departments**; view **Analytics**, **Map**, and exports.
+- **Officer:** log in with an account created by the admin to see **My queue**, open reports, and update statuses. Resolving or rejecting requires a note.
 
-- Create officer accounts and assign them to departments
-- Assign reports to departments and officers
-- View system-wide analytics
-- Manage users and departments
+### Optional: Photo Uploads with Cloudinary
 
-**Additional test accounts** can be registered via the UI:
+`.env.example` ships placeholder Cloudinary values, so report creation works **without photos**, but attaching a photo returns `Photo storage is unavailable` until real credentials are supplied. To test photo uploads, create a free Cloudinary account and set these in `.env`:
 
-- **Citizens**: Self-register at `/register` to submit reports
-- **Officers**: Created by admins via the Admin Users page
+```env
+CLOUDINARY_CLOUD_NAME=...
+CLOUDINARY_API_KEY=...
+CLOUDINARY_API_SECRET=...
+CLOUDINARY_UPLOAD_PRESET=...
+```
+
+Then rebuild/restart with `docker compose up -d --build`. Never commit `.env` or share your keys.
+
+### Service Area
+
+The default `SERVICE_AREA_BBOX` is `32.9,3.4,48.0,15.0` (longitude/latitude bounds covering Ethiopia). The report map and map view open on Addis Ababa. To change the area, edit `SERVICE_AREA_BBOX` (`minLng,minLat,maxLng,maxLat`) in `.env` and restart geo-service:
+
+```bash
+docker compose up -d geo-service
+```
+
+If you already had an older `.env` before updating the repository, update that line manually — `git pull` does not touch your ignored `.env`.
 
 ---
 
-## Running Tests
+## Testing & Verification
 
-Install workspace dependencies first (required only once):
+Install workspace dependencies once at the repository root:
 
 ```bash
 npm install
 ```
 
-### Test Commands
+| Command                         | What it does                                                                 | Requirements                     |
+| ------------------------------- | ---------------------------------------------------------------------------- | -------------------------------- |
+| `npm test`                      | ESLint + Prettier check, then all workspace unit and API tests with coverage | Node.js 20 + Docker              |
+| `npm run test:integration`      | Integration tests (Testcontainers: workflow → notification event flow)       | Node.js 20 + Docker              |
+| `npm run test:e2e`              | End-to-end tests through the gateway against the running stack               | Running Compose stack            |
+| `npm run verify:standards`      | Checks service health, docs, structured logging, and OpenAPI standards       | Stack running for runtime checks |
+| `npm run verify:standards:full` | Full standards verification including dependency checks                      | Node.js 20 + Docker              |
+| `npm run seed:load`             | Seeds 10,000 synthetic reports inside the Ethiopia service area              | Running Compose stack            |
+| `npm run load:check`            | Measures p95 response time on list endpoints (target ≤ 500 ms)               | Running Compose stack            |
 
-| Command                    | What it runs                                                             | Requirements          |
-| -------------------------- | ------------------------------------------------------------------------ | --------------------- |
-| `npm test`                 | ESLint + Prettier check, then all unit and API tests with coverage       | Node.js 20 + Docker   |
-| `npm run test:integration` | Integration tests (Testcontainers — workflow → notification event flow)  | Node.js 20 + Docker   |
-| `npm run test:e2e`         | End-to-end tests through the gateway against a running Compose stack     | Node.js 20 + Docker   |
-| `npm run seed:load`        | Seeds 10,000 reports into the running stack (for performance validation) | Running Compose stack |
-| `npm run load:check`       | Measures p95 response time on list endpoints (target ≤ 500 ms)           | Running Compose stack |
-
-> **Note:** `test:integration` and `test:e2e` require Docker to be running.  
-> **Note:** `test:e2e` requires a fully started Compose stack (`docker compose up --build`).
-
-### Expected Results
-
-- **Unit + API tests**: All services should achieve ≥70% line coverage
-- **Integration tests**: Workflow → Notification event flow completes successfully
-- **E2E tests**: Primary scenario (citizen registers → submits report → officer resolves → analytics export) passes
-- **Load test**: p95 response time on `/api/reports` and `/api/analytics/reports` ≤ 500 ms with 10,000 seeded reports
-
-### Service Standards Verification
-
-Verify that all backend services meet the cross-cutting requirements for observability, documentation, and health checks:
+Frontend-only tests and production build:
 
 ```bash
-# Quick verification (static + runtime checks)
-npm run verify:standards
-
-# Comprehensive verification (includes dependency validation)
-npm run verify:standards:full
+cd web-frontend
+npm test          # Vitest + React Testing Library + coverage
+npm run build     # Vite production build to web-frontend/dist
 ```
 
-These commands verify that all six backend services have:
-
-- An `openapi.yaml` file documenting all endpoints
-- Swagger UI mounted at `GET /docs`
-- JSON structured logging with correlation IDs via `pino`
-- A `GET /health` endpoint returning `{ status: 'ok' }`
-
-See `docs/SERVICE-STANDARDS-VERIFICATION.md` for details.
+All backend services are expected to keep at least **70% line coverage**, and each exposes `/health`, `/docs` (OpenAPI), structured Pino logs, and correlation IDs.
 
 ---
 
-## Environment Variable Reference
+## Configuration
 
-CivicLink uses environment variables for all configuration. The `.env.example` file contains sensible defaults for local development.
+Copy `.env.example` to `.env` for local development; the defaults work out of the box. `.env` is gitignored — keep secrets out of Git. Key settings:
 
-### Database Configuration
+| Variable                                         | Purpose                                                                                      | Default (`.env.example`)                    |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`             | PostgreSQL superuser used by the Compose database container                                  | `civiclink` / `changeme`                    |
+| `*_DATABASE_URL`, `*_DB_PASSWORD`                | Per-service connection strings and role passwords                                            | `changeme`                                  |
+| `RABBITMQ_USER`, `RABBITMQ_PASS`, `RABBITMQ_URL` | RabbitMQ credentials and AMQP URL                                                            | `civiclink` / `123456`                      |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`                  | Auto-seeded administrator account                                                            | `admin@civiclink.local` / `Admin1234!`      |
+| `SERVICE_AREA_BBOX`                              | Valid map bounds (`minLng,minLat,maxLng,maxLat`)                                             | `32.9,3.4,48.0,15.0` (Ethiopia)             |
+| `NOMINATIM_BASE_URL`, `NOMINATIM_USER_AGENT`     | Reverse-geocoding endpoint and required User-Agent                                           | OpenStreetMap Nominatim / `CivicLink/1.0`   |
+| `SMTP_HOST`, `SMTP_PORT`                         | Notification email delivery (Mailpit in local dev)                                           | `mailpit` / `1025`                          |
+| `CLOUDINARY_*`                                   | Cloudinary cloud name, API key, API secret, and upload preset for report photos              | Placeholder values (photo uploads disabled) |
+| `VITE_API_BASE_URL`                              | Gateway URL baked into the frontend at build time (Compose build arg)                        | `http://localhost:8080`                     |
+| `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`    | RSA key paths; generated automatically on first start and persisted in the `jwt-keys` volume | `/app/keys/jwt-*.pem`                       |
 
-| Variable                    | Purpose                                                 | Default                                                        |
-| --------------------------- | ------------------------------------------------------- | -------------------------------------------------------------- |
-| `POSTGRES_USER`             | PostgreSQL superuser name                               | `civiclink`                                                    |
-| `POSTGRES_PASSWORD`         | PostgreSQL superuser password                           | `changeme`                                                     |
-| `AUTH_DATABASE_URL`         | Connection string for auth-service database             | `postgres://auth_svc:changeme@postgres:5432/auth_db`           |
-| `ISSUE_DATABASE_URL`        | Connection string for issue-service database            | `postgres://issue_svc:changeme@postgres:5432/issue_db`         |
-| `GEO_DATABASE_URL`          | Connection string for geo-service database (PostGIS)    | `postgres://geo_svc:changeme@postgres:5432/geo_db`             |
-| `WORKFLOW_DATABASE_URL`     | Connection string for workflow-service database         | `postgres://workflow_svc:changeme@postgres:5432/workflow_db`   |
-| `NOTIFICATION_DATABASE_URL` | Connection string for notification-service database     | `postgres://notif_svc:changeme@postgres:5432/notification_db`  |
-| `ANALYTICS_DATABASE_URL`    | Connection string for analytics-service database        | `postgres://analytics_svc:changeme@postgres:5432/analytics_db` |
-| `AUTH_DB_PASSWORD`          | Password for `auth_svc` role (used by init script)      | `changeme`                                                     |
-| `ISSUE_DB_PASSWORD`         | Password for `issue_svc` role (used by init script)     | `changeme`                                                     |
-| `GEO_DB_PASSWORD`           | Password for `geo_svc` role (used by init script)       | `changeme`                                                     |
-| `WORKFLOW_DB_PASSWORD`      | Password for `workflow_svc` role (used by init script)  | `changeme`                                                     |
-| `NOTIF_DB_PASSWORD`         | Password for `notif_svc` role (used by init script)     | `changeme`                                                     |
-| `ANALYTICS_DB_PASSWORD`     | Password for `analytics_svc` role (used by init script) | `changeme`                                                     |
-
-> **Security Note:** Each service connects to its own database with a dedicated role. The init script creates these roles and revokes `CONNECT` permission from `PUBLIC` to enforce isolation (NFR-02).
-
-### Service Ports
-
-| Variable            | Service              | Internal Port |
-| ------------------- | -------------------- | ------------- |
-| `AUTH_PORT`         | auth-service         | 3001          |
-| `ISSUE_PORT`        | issue-service        | 3002          |
-| `GEO_PORT`          | geo-service          | 3003          |
-| `WORKFLOW_PORT`     | workflow-service     | 3004          |
-| `NOTIFICATION_PORT` | notification-service | 3005          |
-| `ANALYTICS_PORT`    | analytics-service    | 3006          |
-
-### RabbitMQ
-
-| Variable        | Purpose                                               | Default                                   |
-| --------------- | ----------------------------------------------------- | ----------------------------------------- |
-| `RABBITMQ_URL`  | AMQP connection string for event publishing/consuming | `amqp://civiclink:123456@rabbitmq:5672` |
-| `RABBITMQ_USER` | RabbitMQ admin username                               | `civiclink`                               |
-| `RABBITMQ_PASS` | RabbitMQ admin password                               | `123456`                                  |
-
-### Authentication / JWT
-
-| Variable               | Purpose                                                   | Default                                          |
-| ---------------------- | --------------------------------------------------------- | ------------------------------------------------ |
-| `AUTH_JWKS_URL`        | JWKS endpoint URL (used by other services to verify JWTs) | `http://auth-service:3001/.well-known/jwks.json` |
-| `JWT_PRIVATE_KEY_PATH` | Path where RSA-2048 private key is stored                 | `/app/keys/jwt-private.pem`                      |
-| `JWT_PUBLIC_KEY_PATH`  | Path where RSA-2048 public key is stored                  | `/app/keys/jwt-public.pem`                       |
-| `ADMIN_EMAIL`          | Email for the auto-seeded admin account                   | `admin@civiclink.local`                          |
-| `ADMIN_PASSWORD`       | Password for the auto-seeded admin account                | `Admin1234!`                                     |
-
-> **Note:** The RSA key pair is generated automatically on first startup if the files don't exist. Keys are persisted in the `jwt-keys` Docker volume.
-
-### Inter-Service URLs
-
-| Variable            | Purpose                                                 | Default                     |
-| ------------------- | ------------------------------------------------------- | --------------------------- |
-| `GEO_SERVICE_URL`   | Base URL for geo-service (called by issue-service)      | `http://geo-service:3003`   |
-| `ISSUE_SERVICE_URL` | Base URL for issue-service (called by workflow-service) | `http://issue-service:3002` |
-
-### SMTP (Email)
-
-| Variable    | Purpose                      | Default   |
-| ----------- | ---------------------------- | --------- |
-| `SMTP_HOST` | Mailpit SMTP server hostname | `mailpit` |
-| `SMTP_PORT` | Mailpit SMTP server port     | `1025`    |
-
-> **Note:** Mailpit is used in development to capture all outbound emails. Access the web UI at http://localhost:8025 to view sent messages.
-
-### Geo Service
-
-| Variable               | Purpose                                                                    | Default                               |
-| ---------------------- | -------------------------------------------------------------------------- | ------------------------------------- |
-| `SERVICE_AREA_BBOX`    | Bounding box for valid coordinates (format: `minLng,minLat,maxLng,maxLat`) | `32.9,3.4,48.0,15.0` (Ethiopia)       |
-| `NOMINATIM_BASE_URL`   | Base URL for the Nominatim reverse-geocoding API                           | `https://nominatim.openstreetmap.org` |
-| `NOMINATIM_USER_AGENT` | User-Agent header sent to Nominatim (required by usage policy)             | `CivicLink/1.0`                       |
-
-> **Note:** The default service area is **Ethiopia**, and the New Report and Map pages open centred on Addis Ababa. To change the area, edit `SERVICE_AREA_BBOX` in `.env` (`minLng,minLat,maxLng,maxLat`) and restart `geo-service`. Existing checkouts with an older `.env` must update that line manually.
-
-### Frontend (Build-Time)
-
-| Variable            | Purpose                                                                         | Default                 |
-| ------------------- | ------------------------------------------------------------------------------- | ----------------------- |
-| `VITE_API_BASE_URL` | API gateway URL baked into the frontend bundle at build time (Docker build arg) | `http://localhost:8080` |
-
-> **Note:** This is a **Docker build argument**, not a runtime environment variable. It must be passed in `docker-compose.yml` under `build.args`.
+See [`.env.example`](.env.example) for the complete annotated list.
 
 ---
 
-## Swagger UI / API Documentation
+## Troubleshooting
 
-Each backend service exposes interactive OpenAPI documentation at `/docs`. Access them through the gateway:
-
-| Service                  | Swagger UI URL                            |
-| ------------------------ | ----------------------------------------- |
-| **auth-service**         | http://localhost:8080/docs/auth/          |
-| **issue-service**        | http://localhost:8080/docs/issues/        |
-| **geo-service**          | http://localhost:8080/docs/geo/           |
-| **workflow-service**     | http://localhost:8080/docs/workflow/      |
-| **notification-service** | http://localhost:8080/docs/notifications/ |
-| **analytics-service**    | http://localhost:8080/docs/analytics/     |
-
-Each Swagger UI provides:
-
-- Full endpoint list with request/response schemas
-- Interactive "Try it out" functionality
-- Authentication header controls (paste your JWT Bearer token)
-- Example request bodies
+- **Port already in use** — stop the process using ports `3000`, `8080`, or another copy of the stack with `docker compose down`.
+- **A container is not healthy yet** — wait 30–60 seconds, then check `docker compose ps` and `docker compose logs -f <service>`.
+- **Docker pull timeout during first build** — retry `docker compose up -d --build`.
+- **Photo upload says storage is unavailable** — configure real `CLOUDINARY_*` values in `.env` and rebuild, or submit reports without photos.
+- **Coordinates rejected as outside the service area** — points must fall inside `SERVICE_AREA_BBOX` (default Ethiopia). Update `.env` and restart geo-service if you need a different area.
+- **Service code changes not reflected** — rebuild the affected image with `docker compose up -d --build <service>`.
 
 ---
 
-## Architecture Overview
-
-```
-┌─────────────────┐
-│  web-frontend   │  React 18 + Vite + react-leaflet
-│    :3000        │  Served by Nginx in production
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│   api-gateway   │  Nginx reverse proxy
-│     :8080       │  Routes by URI prefix, adds CORS
-└────────┬────────┘
-         │
-         ├──────► auth-service      :3001  (JWT signing, user management)
-         ├──────► issue-service     :3002  (Report CRUD, photo handling)
-         ├──────► geo-service       :3003  (Coordinate validation, PostGIS queries)
-         ├──────► workflow-service  :3004  (Departments, assignments, state machine)
-         ├──────► notification-svc  :3005  (In-app + email notifications)
-         └──────► analytics-service :3006  (Event-sourced reporting, PDF/Excel export)
-
-                  ┌────────────────────────────────────────┐
-                  │  RabbitMQ Topic Exchange               │
-                  │  (civiclink.events)                    │
-                  │  • 15 consumer queues + 5 DLQs         │
-                  │  • Durable, persistent messages        │
-                  │  • At-least-once delivery guarantee    │
-                  └────────────────────────────────────────┘
-                           ▲                  │
-                           │ publishes        │ consumes
-                           │                  ▼
-           ┌───────────────┴────────────────────────────────────┐
-           │  Services communicate asynchronously via events:   │
-           │  • user.registered, user.updated                   │
-           │  • report.submitted, report.assigned               │
-           │  • report.status_changed                           │
-           └────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────────────────────────────────┐
-│  PostgreSQL + PostGIS  :5432                                    │
-│  • 6 databases (auth_db, issue_db, geo_db, workflow_db, etc.)   │
-│  • Per-service roles with isolated permissions                  │
-│  • PostGIS extension enabled in geo_db                          │
-│  • Transactional outbox pattern for reliable event publishing   │
-└─────────────────────────────────────────────────────────────────┘
-
-┌─────────────────┐
-│  Mailpit  :1025 │  SMTP catcher for development
-│  Web UI:  :8025 │  View all outbound emails
-└─────────────────┘
-```
-
-### Key Architectural Patterns
-
-- **Transactional Outbox**: Events written to a local `outbox` table in the same transaction as business data
-- **Idempotent Consumers**: `processed_events` table prevents duplicate processing
-- **At-Least-Once Delivery**: RabbitMQ publisher confirms + retry-by-republish with exponential backoff
-- **Service Isolation**: Each service owns its database; no cross-service DB access
-- **Event-Driven Sync**: Workflow and notification services maintain local caches populated from events
-
-### Documentation
-
-For detailed architecture documentation see:
-
-- **Component diagram**: `docs/diagrams/component-diagram.puml` (shows provided/required interfaces)
-- **Deployment diagram**: `docs/diagrams/deployment-diagram.puml` (containers, ports, volumes, network)
-- **Sequence diagram**: `docs/diagrams/sequence-status-change.puml` (officer → workflow → RabbitMQ → notification → email)
-- **Decisions log**: `docs/DECISIONS.md` (every architectural decision with rationale)
-- **Reuse catalog**: `docs/REUSE.md` (all 31 reused components with integration details)
-
----
-
-## License
+## License & Course Context
 
 This project was developed as a Software Component Design course deliverable.

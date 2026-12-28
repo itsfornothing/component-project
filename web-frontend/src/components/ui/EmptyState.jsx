@@ -4,13 +4,7 @@ import { cn } from '../../utils/cn.js';
 /**
  * Empty state that always explains what the user can do next.
  */
-export default function EmptyState({
-  icon: Icon,
-  title,
-  description,
-  action,
-  className = '',
-}) {
+export default function EmptyState({ icon: Icon, title, description, action, className = '' }) {
   return (
     <div
       className={cn(

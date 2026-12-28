@@ -42,10 +42,7 @@ export default function CtaButton({
       <span className="cta-label" data-rest={label} data-hover={reserveHover}>
         <span className="cta-label__text">{displayLabel}</span>
       </span>
-      <Icon
-        className={cn('h-4 w-4 shrink-0', showHover && 'cta-icon-fly')}
-        aria-hidden="true"
-      />
+      <Icon className={cn('h-4 w-4 shrink-0', showHover && 'cta-icon-fly')} aria-hidden="true" />
     </button>
   );
 }

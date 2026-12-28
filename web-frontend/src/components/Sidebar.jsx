@@ -219,12 +219,7 @@ export default function Sidebar({ role, collapsed, onToggleCollapse }) {
         className="fixed inset-x-0 bottom-0 z-30 rounded-t-card border-t border-line bg-surface px-2 pb-2 pt-1.5 md:hidden"
       >
         <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-line" aria-hidden="true" />
-        <div
-          className={cn(
-            'grid gap-1',
-            allItems.length > 4 ? 'grid-cols-3' : 'grid-cols-4'
-          )}
-        >
+        <div className={cn('grid gap-1', allItems.length > 4 ? 'grid-cols-3' : 'grid-cols-4')}>
           {allItems.map((item) => {
             const active = item.isActive(pathname);
             const Icon = item.Icon;

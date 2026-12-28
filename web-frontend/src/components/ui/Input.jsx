@@ -8,7 +8,11 @@ const controlBase =
 export function FieldError({ id, message }) {
   if (!message) return null;
   return (
-    <p id={id} role="alert" className="m-0 flex items-center gap-1.5 text-xs text-status-Rejected-text">
+    <p
+      id={id}
+      role="alert"
+      className="m-0 flex items-center gap-1.5 text-xs text-status-Rejected-text"
+    >
       <ExclamationCircleIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
       <span>{message}</span>
     </p>

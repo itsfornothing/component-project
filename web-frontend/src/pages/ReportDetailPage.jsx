@@ -280,18 +280,12 @@ export default function ReportDetailPage() {
   if (error) {
     return (
       <div className="mx-auto w-full max-w-3xl py-8">
-        <ErrorState
-          title="Couldn’t load this report"
-          message={error}
-          onRetry={loadReport}
-        />
+        <ErrorState title="Couldn’t load this report" message={error} onRetry={loadReport} />
       </div>
     );
   }
 
-  const submittedDate = report.created_at
-    ? new Date(report.created_at).toLocaleDateString()
-    : '';
+  const submittedDate = report.created_at ? new Date(report.created_at).toLocaleDateString() : '';
 
   return (
     <div className="mx-auto w-full max-w-5xl">

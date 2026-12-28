@@ -112,10 +112,7 @@ export default function CitizenDashboard() {
 
       {/* Pagination */}
       {!loading && !error && (reports.length > 0 || page > 1) && (
-        <nav
-          aria-label="Report pages"
-          className="mt-6 flex items-center justify-center gap-3"
-        >
+        <nav aria-label="Report pages" className="mt-6 flex items-center justify-center gap-3">
           <Button
             variant="secondary"
             size="sm"

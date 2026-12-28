@@ -132,11 +132,7 @@ export default function MapViewPage() {
 
       <div className="relative overflow-hidden rounded-card border border-line bg-surface">
         <Card className="map-overlay absolute right-4 top-4 z-[500] p-3">
-          <p
-            role="status"
-            aria-live="polite"
-            className="m-0 text-sm font-medium text-ink"
-          >
+          <p role="status" aria-live="polite" className="m-0 text-sm font-medium text-ink">
             {loading
               ? 'Loading reports…'
               : `${reportCount} ${reportCount === 1 ? 'report' : 'reports'} on the map`}

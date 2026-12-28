@@ -188,9 +188,7 @@ export default function NotificationBell() {
                     >
                       <p className="m-0 text-sm font-semibold text-ink">{notification.title}</p>
                       {notification.body && (
-                        <p className="mt-1 mb-0 text-xs text-ink-secondary">
-                          {notification.body}
-                        </p>
+                        <p className="mt-1 mb-0 text-xs text-ink-secondary">{notification.body}</p>
                       )}
                     </li>
                   ))}
